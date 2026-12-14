@@ -37,3 +37,13 @@ test: all test-portable test-cli test-gpu
 
 test-gpu:
 	CC="$(CC)" CFLAGS="$(CFLAGS) $(WARN)" bash tests/test_gpu.sh
+
+.PHONY: test-profiles
+all: $(BUILD)/ab-clean-curve
+test: test-profiles
+
+$(BUILD)/ab-clean-curve: $(SRC)/ab_linux.c $(SRC)/curve.h $(SRC)/sha256.h | $(BUILD)
+	$(COMPILE) $< $(LDFLAGS) -lm -o $@
+
+test-profiles: $(BUILD)/ab-clean-curve
+	python3 tests/test_profiles.py $<
