@@ -282,12 +282,17 @@ static int command(const char *action, const char *path, targets_t opt) {
         goto out;
     }
     const cfg_section_t *p1 = find_section(sections, count, "Profile1");
-    if (!restore && (!p1 || !p1->has_core || !p1->has_mem)) {
+    if (!restore && (!p1 || p1->has_core != 1 || p1->has_mem != 1)) {
         fprintf(stderr, "ERROR: Missing stock Profile1 clock settings.\n");
         goto out;
     }
     if (!restore && build_profile(raw, n, sections, count, opt.slot, opt.mv, opt.mhz,
                                    opt.comp, opt.mem, &output, &length)) goto out;
+    /* Do not publish a new slot that exceeds our own parser capacity. */
+    if (!restore && !parse_cfg_sections((const char *)output, length, sections, 16, &count, 1)) {
+        fprintf(stderr, "ERROR: Generated configuration failed validation.\n");
+        goto out;
+    }
     rc = publish(dir, cfg, opt.slot, raw, n, output, length);
     if (rc) fprintf(stderr, "ERROR: Cannot verify backup or commit offline copy. Input unchanged.\n");
     else if (!restore) {

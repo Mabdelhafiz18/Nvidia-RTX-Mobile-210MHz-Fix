@@ -288,10 +288,11 @@ static int patch_and_relocate_vbios(
     /* 3. Scale curr_corr_slope (+6 dword) from 4096 -> 32 (1/128) on discovered class-5 sense channels */
     for (size_t i = 0; i < out_info->sense_channel_count; ++i) {
         uint8_t *tc = work + ch_base + (size_t)out_info->sense_channels[i] * ch_sz;
-        if (rd_u32(tc + 6) != 4096u) {
+        uint32_t slope = rd_u32(tc + 6);
+        if (slope != 4096u) {
             free(work);
             snprintf(err, err_sz, "Unexpected curr_corr_slope=%u on class-5 channel %u (expected 4096)",
-                     rd_u32(tc + 6), out_info->sense_channels[i]);
+                     slope, out_info->sense_channels[i]);
             return 0;
         }
         wr_u32(tc + 6, 32u);
@@ -329,6 +330,11 @@ static int patch_and_relocate_vbios(
     /* 5. Strip any pre-legacy prefix, excise intervening EFI GOP gap, and trim duplicate Bank 1 if dual-bank */
     size_t after_legacy = out_info->legacy_base + out_info->legacy_len;
     size_t tail_start   = after_legacy + out_info->efi_gap;
+    if (eff_len < tail_start) {
+        free(work);
+        snprintf(err, err_sz, "Truncated legacy or EFI image");
+        return 0;
+    }
     size_t tail_len     = eff_len - tail_start;
     size_t final_len    = out_info->legacy_len + tail_len;
     if (final_len > MAX_REG_VBIOS_SIZE) {

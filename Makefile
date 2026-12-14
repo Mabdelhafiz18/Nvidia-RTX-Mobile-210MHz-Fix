@@ -11,8 +11,9 @@ COMPILE = $(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(HARDEN)
 CORE := $(SRC)/hardware.h $(SRC)/vbios.h $(SRC)/sha256.h
 
 .PHONY: test-portable
-test-portable: $(BUILD)/test_portable
+test-portable: $(BUILD)/test_portable $(BUILD)/test_curve
 	./$<
+	./$(BUILD)/test_curve 2>$(BUILD)/test_curve.log
 
 $(BUILD):
 	mkdir -p $@
@@ -28,22 +29,23 @@ $(BUILD)/mock_cli: $(SRC)/linux_main.c tests/mock_context.c $(CORE) $(SRC)/linux
 	$(COMPILE) $(filter %.c,$^) $(LDFLAGS) -o $@
 
 .PHONY: all test test-gpu
-all: $(BUILD)/dell-nv-210mhz-fix
+all: $(BUILD)/dell-nv-210mhz-fix $(BUILD)/ab-clean-curve
 
 $(BUILD)/dell-nv-210mhz-fix: $(SRC)/linux_main.c $(SRC)/linux_gpu.c $(CORE) $(SRC)/linux_gpu.h $(SRC)/cli.h | $(BUILD)
 	$(COMPILE) $(filter %.c,$^) $(LDFLAGS) -ldl -o $@
 
-test: all test-portable test-cli test-gpu
+test: all test-portable test-cli test-gpu test-profiles
 
 test-gpu:
 	CC="$(CC)" CFLAGS="$(CFLAGS) $(WARN)" bash tests/test_gpu.sh
 
 .PHONY: test-profiles
-all: $(BUILD)/ab-clean-curve
-test: test-profiles
 
 $(BUILD)/ab-clean-curve: $(SRC)/ab_linux.c $(SRC)/curve.h $(SRC)/sha256.h | $(BUILD)
 	$(COMPILE) $< $(LDFLAGS) -lm -o $@
 
 test-profiles: $(BUILD)/ab-clean-curve
 	python3 tests/test_profiles.py $<
+
+$(BUILD)/test_curve: tests/test_curve.c $(SRC)/curve.h | $(BUILD)
+	$(COMPILE) $< $(LDFLAGS) -lm -o $@

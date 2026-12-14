@@ -39,6 +39,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 stock.replace(b'00002f44', b'0000c07f', 1), stock + b'\0']:
         cfg.write_bytes(bad)
         cmd('inspect', ok=False)
+    for extra in [b'coreclkboost=100000', b'MEMCLKBOOST=', b'vfcurve=', b'VFCurve=']:
+        cfg.write_bytes(stock.replace(b'[Profile5]', extra + b'\r\n[Profile5]'))
+        cmd('build', ok=False)
+    cfg.write_bytes(stock.replace(data.hex().encode(), data[:72].hex().encode()))
+    cmd('inspect', ok=False)
+    cfg.write_bytes(stock + b''.join(f'[Extra{i}]\n'.encode() for i in range(14)))
+    cmd('build', '--slot', '4', ok=False)
     for fixture in Path('evidence/runs').glob('afterburner-*.cfg'):
         cfg.write_bytes(fixture.read_bytes())
         assert 'Curve=OK' in cmd('inspect')
@@ -131,4 +138,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert 'offline copy' in run(menu=f'2\n{source}\nQ\n')
     assert 'offline copy' in run(menu=f'4\n3\n850\n1850\n300\n{source}\nQ\n')
     assert cfg.read_bytes() == stock
+    tail = b'[Profile3]\nMemClkBoost=0'
+    os.environ["MALLOC_PERTURB_"] = "204"  # Uninitialized bytes would look like digits.
+    cfg.write_bytes(stock + tail)
+    cmd('build')
+    assert any(p.read_bytes().endswith(tail) for p in state.rglob(cfg.name))
 print('PASS offline profile parsing, curve arithmetic, CLI, isolation, backup and recovery')

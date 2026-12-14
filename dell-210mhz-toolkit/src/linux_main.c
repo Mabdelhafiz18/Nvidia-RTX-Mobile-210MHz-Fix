@@ -1,5 +1,7 @@
 /* Native read-only front end for the v2.2 C11 toolkit. */
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
+#include <linux/magic.h>
+#include <sys/vfs.h>
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -136,11 +138,21 @@ static int unsupported(const char *action) {
 
 static int cmd_build_offline(const char *input, const char *output, int fixed, int ms, int nv) {
     (void)output; (void)fixed; (void)ms; (void)nv;
-    int fd = open(input, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    /* Pin the inode before opening for data. Never read a device or PCI ROM. */
+    int pin = open(input, O_PATH | O_NOFOLLOW | O_CLOEXEC);
     struct stat st;
-    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) ||
-        st.st_size <= 0 || st.st_size > 64 * 1024 * 1024) {
-        if (fd >= 0) close(fd);
+    struct statfs fs;
+    int fd = -1;
+    if (pin >= 0 && !fstat(pin, &st) && S_ISREG(st.st_mode) &&
+        st.st_size > 0 && st.st_size <= 64 * 1024 * 1024 && !fstatfs(pin, &fs) &&
+        fs.f_type != SYSFS_MAGIC && fs.f_type != PROC_SUPER_MAGIC &&
+        fs.f_type != DEBUGFS_MAGIC && fs.f_type != TRACEFS_MAGIC) {
+        char path[64];
+        snprintf(path, sizeof(path), "/proc/self/fd/%d", pin);
+        fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    }
+    if (pin >= 0) close(pin);
+    if (fd < 0) {
         fputs("ERROR: Expected a readable regular VBIOS file up to 64 MiB.\n", stderr);
         return 1;
     }

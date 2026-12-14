@@ -11,9 +11,11 @@
 
 #ifdef _WIN32
 #define curve_casecmp _stricmp
+#define curve_ncasecmp _strnicmp
 #else
 #include <strings.h>
 #define curve_casecmp strcasecmp
+#define curve_ncasecmp strncasecmp
 #endif
 
 #define VF_HDR_VERSION   0x20000u
@@ -58,10 +60,11 @@ typedef struct {
     char name[64];
     size_t start_off;  /* offset of "[Section]" line start */
     size_t end_off;    /* offset where next section starts (or EOF) */
-    int has_core;
+    int seen_core, has_core;
     long core_khz;
-    int has_mem;
+    int seen_mem, has_mem;
     long mem_khz;
+    int seen_vf;
     int has_vf;
     uint8_t vf_bytes[VF_BYTES];
     size_t vf_len;
@@ -103,18 +106,33 @@ static int parse_cfg_sections(const char *text, size_t len, cfg_section_t *secs,
         } else if (cur && llen > 0) {
             char *end = NULL;
             errno = 0;
-            if (llen > 13 && strncmp(text + line_start, "CoreClkBoost=", 13) == 0 && llen > 13) {
-                if (strict && cur->has_core) return 0;
-                cur->has_core = 1;
-                cur->core_khz = strtol(text + line_start + 13, &end, 10);
-                if (strict && (errno || end != text + trimmed_end)) return 0;
-            } else if (llen > 12 && strncmp(text + line_start, "MemClkBoost=", 12) == 0 && llen > 12) {
-                if (strict && cur->has_mem) return 0;
-                cur->has_mem = 1;
-                cur->mem_khz = strtol(text + line_start + 12, &end, 10);
-                if (strict && (errno || end != text + trimmed_end)) return 0;
-            } else if (llen > 8 && strncmp(text + line_start, "VFCurve=", 8) == 0 && llen > 8) {
-                if (strict && (cur->has_vf || llen - 8 > 2 * VF_BYTES)) return 0;
+            if (llen >= 13 && curve_ncasecmp(text + line_start, "CoreClkBoost=", 13) == 0) {
+                if (strict && cur->seen_core) return 0;
+                cur->seen_core = 1;
+                cur->has_core = llen > 13;
+                if (llen > 13) {
+                    cur->core_khz = strtol(text + line_start + 13, &end, 10);
+                    if (strict && (errno || end != text + trimmed_end)) return 0;
+                }
+            } else if (llen >= 12 && curve_ncasecmp(text + line_start, "MemClkBoost=", 12) == 0) {
+                if (strict && cur->seen_mem) return 0;
+                cur->seen_mem = 1;
+                cur->has_mem = llen > 12;
+                if (llen > 12) {
+                    cur->mem_khz = strtol(text + line_start + 12, &end, 10);
+                    if (strict && (errno || end != text + trimmed_end)) return 0;
+                }
+            } else if (llen >= 8 && curve_ncasecmp(text + line_start, "VFCurve=", 8) == 0) {
+                if (strict && (cur->seen_vf || (llen > 8 && llen - 8 != 2 * VF_BYTES))) return 0;
+                cur->seen_vf = 1;
+                cur->has_vf = 0;
+                cur->vf_count = 0;
+                cur->vf_len = 0;
+                if (llen == 8) {
+                    /* An unused slot may have an empty VFCurve entry. */
+                    pos = line_end < len ? line_end + 1 : len;
+                    continue;
+                }
                 char *tmp = (char *)malloc(llen - 8 + 1);
                 if (tmp) {
                     memcpy(tmp, text + line_start + 8, llen - 8);
@@ -134,6 +152,7 @@ static int parse_cfg_sections(const char *text, size_t len, cfg_section_t *secs,
                     }
                     free(tmp);
                 }
+                if (!cur->has_vf) cur->vf_count = 0;
                 if (strict && (!cur->has_vf || !cur->vf_count || cur->vf_ver != VF_HDR_VERSION)) return 0;
                 for (uint32_t i = 0; strict && i < cur->vf_count; ++i) {
                     vf_point_t p = cur->pts[i];
@@ -330,6 +349,7 @@ static int build_profile(const uint8_t *raw, size_t raw_len, const cfg_section_t
         out_pos += (size_t)sec_len;
     }
 
+    out_buf[out_pos] = 0; /* Numeric fields may end at EOF during validation. */
     *result = out_buf;
     *length = out_pos;
     return 0;

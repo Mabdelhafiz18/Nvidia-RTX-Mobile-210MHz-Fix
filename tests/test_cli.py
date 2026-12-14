@@ -57,6 +57,8 @@ with tempfile.TemporaryDirectory() as tmp:
     link = Path(tmp)/"link"
     link.symlink_to(stock)
     assert "34C6676B" not in run("build-offline", link, out, code=1)
+    for path in ("/dev/null", "/sys/kernel/uevent_seqnum", "/proc/self/status"):
+        assert "regular VBIOS" in run("build-offline", path, out, code=1)
     fifo = Path(tmp)/"pipe"
     os.mkfifo(fifo)
     run("build-offline", fifo, out, code=1)
