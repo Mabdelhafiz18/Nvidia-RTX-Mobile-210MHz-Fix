@@ -19,6 +19,7 @@
 #include <devguid.h>
 
 #include "hardware.h"
+#include "thermal_guard.h"
 #define MAX_REG_VBIOS_SIZE   0x80000u  /* 512 KiB driver registry buffer cap */
 #define NVAPI_VBIOS_MAX_BUF  0xFA000u
 
@@ -870,44 +871,7 @@ static int cmd_diagnose(int report_mode) {
     printf("\n--- VBIOS Power Topology Analysis ---\n");
     if (ctx.vbios_parsed) {
         const vbios_analysis_t *a = &ctx.analysis;
-        printf("Legacy ROM          : base=0x%zx len=%zu bytes\n", a->legacy_base, a->legacy_len);
-        printf("EFI GOP Gap         : %zu bytes\n", a->efi_gap);
-        printf("Power Budget / Topo : 0x%zx / 0x%zx (TGP row=%u -> ch=%u, %.0f/%.0f/%.0f W)\n",
-               a->budget_offset, a->topo_offset, a->tgp_row, a->tgp_channel,
-               a->tgp_min_mw / 1000.0, a->tgp_rated_mw / 1000.0, a->tgp_max_mw / 1000.0);
-        printf("C0 Relations        : [%u..%u], constant rail ch=%u\n",
-               a->c0_rel_first, a->c0_rel_last, a->const_channel);
-        printf("Class-5 Sense Ch    :");
-        for (size_t i = 0; i < a->sense_channel_count; ++i) {
-            printf(" ch[%u](slope=%d)", a->sense_channels[i], a->sense_slopes[i]);
-        }
-        printf("\nLive Silicon Ch     : ");
-        if (a->has_live_nvvdd) {
-            if (a->has_msvdd) {
-                printf("ch[%u](slope=%d) ch[%u](slope=%d)", a->msvdd_ch, a->msvdd_slope, a->nvvdd_ch, a->nvvdd_slope);
-            } else {
-                printf("ch[%u](slope=%d)", a->nvvdd_ch, a->nvvdd_slope);
-            }
-            if (a->free_rel_start >= 0) {
-                if (a->has_chip_live_slots && a->chip_channel_count > 0) {
-                    printf(" | chip=");
-                    for (size_t i = 0; i < a->chip_channel_count; ++i) {
-                        printf("%sch[%u]", i ? "," : "", a->chip_channels[i]);
-                    }
-                    printf(" | free rel[%d..%d] -> v2.1 Full Live Telemetry READY",
-                           a->free_rel_start, a->free_rel_start + a->free_rel_count - 1);
-                } else {
-                    printf(" | free rel[%d..%d] -> v2 Live TGP READY",
-                           a->free_rel_start, a->free_rel_start + a->free_rel_count - 1);
-                }
-            } else {
-                printf(" | no free rel slots (v1 static-6w fallback)");
-            }
-        } else {
-            printf("Not detected (v1 static-6w fallback)");
-        }
-        printf("\nC12 Rewire Match    : %s", a->has_c12_rewire ? "YES" : "No");
-        if (a->has_c12_rewire) printf(" (ch[%u] using sense ch[%u])", a->c12_idx, a->c12_mem_sense);
+        print_topology(a);
         printf("\nFix Status          : %s\n",
                a->already_patched == 2 ? "V2 LIVE NVVDD TGP FIX ACTIVE IN LIVE VBIOS" :
                a->already_patched == 1 ? "V1 STATIC 6W FIX ACTIVE IN LIVE VBIOS" :
@@ -1301,20 +1265,15 @@ static int cmd_guard_loop(void) {
     for (;;) {
         void *dev = NULL;
         uint32_t temp = 0;
-        if (nvml.get_handle(0, &dev) == 0 && nvml.get_temp(dev, 0, &temp) == 0) {
-            if (temp >= 87u) {
-                if (++hot_streak >= 5) {
-                    FILE *fp = _wfopen(log_path, L"a");
-                    if (fp) {
-                        fprintf(fp, "THERMAL GUARD TRIGGERED at %u C (5 samples). Removing registry vbios override.\n", temp);
-                        fclose(fp);
-                    }
-                    cmd_rollback(1);
-                    break;
-                }
-            } else {
-                hot_streak = 0;
+        if (nvml.get_handle(0, &dev) == 0 && nvml.get_temp(dev, 0, &temp) == 0 &&
+            guard_triggered(&hot_streak, temp)) {
+            FILE *fp = _wfopen(log_path, L"a");
+            if (fp) {
+                fprintf(fp, "THERMAL GUARD TRIGGERED at %u C (5 samples). Removing registry vbios override.\n", temp);
+                fclose(fp);
             }
+            cmd_rollback(1);
+            break;
         }
         Sleep(3000);
     }
@@ -1344,14 +1303,6 @@ static int cmd_toggle_guard(int enable) {
     return 0;
 }
 
-static int parse_weight_pct_w(const wchar_t *s, int *out_pct) {
-    wchar_t *end = NULL;
-    long v = wcstol(s, &end, 10);
-    if (!s || !*s || (end && *end != L'\0') || v < 50 || v > 250) return 0;
-    *out_pct = (int)v;
-    return 1;
-}
-
 static void print_usage(void) {
     printf("dell-nv-210mhz-fix.exe — NVIDIA RTX Mobile 210 MHz Workaround (v2.2 Live NVVDD TGP)\n\n");
     printf("Usage:\n");
@@ -1365,74 +1316,12 @@ static void print_usage(void) {
     printf("  dell-nv-210mhz-fix.exe build-offline [--static-6w] [--msvdd-weight <pct>] [--nvvdd-weight <pct>] <in.bin> <out.bin>\n");
 }
 
+#include "cli.h"
+
 int wmain(int argc, wchar_t **argv) {
-    if (argc >= 2) {
-        if (_wcsicmp(argv[1], L"--help") == 0 || _wcsicmp(argv[1], L"-h") == 0 || _wcsicmp(argv[1], L"help") == 0) {
-            print_usage();
-            return 0;
-        }
-        if (_wcsicmp(argv[1], L"report") == 0) return cmd_diagnose(1);
-        if (_wcsicmp(argv[1], L"diagnose") == 0) {
-            int rep = (argc >= 3 && _wcsicmp(argv[2], L"--report") == 0);
-            return cmd_diagnose(rep);
-        }
-        if (_wcsicmp(argv[1], L"check-reapply") == 0) return cmd_check_reapply();
-        if (_wcsicmp(argv[1], L"apply") == 0) {
-            int allow_non_dell = 0, allow_turing = 0, force_static_6w = 0, msvdd_pct = 125, nvvdd_pct = 150;
-            for (int i = 2; i < argc; ++i) {
-                if (_wcsicmp(argv[i], L"--allow-non-dell") == 0) allow_non_dell = 1;
-                else if (_wcsicmp(argv[i], L"--allow-turing") == 0) allow_turing = 1;
-                else if (_wcsicmp(argv[i], L"--static-6w") == 0) force_static_6w = 1;
-                else if (_wcsicmp(argv[i], L"--msvdd-weight") == 0 && i + 1 < argc) {
-                    if (!parse_weight_pct_w(argv[++i], &msvdd_pct)) { fprintf(stderr, "ERROR: --msvdd-weight must be 50..250.\n"); return 1; }
-                } else if (_wcsicmp(argv[i], L"--nvvdd-weight") == 0 && i + 1 < argc) {
-                    if (!parse_weight_pct_w(argv[++i], &nvvdd_pct)) { fprintf(stderr, "ERROR: --nvvdd-weight must be 50..250.\n"); return 1; }
-                } else { print_usage(); return 1; }
-            }
-            return cmd_apply(allow_non_dell, allow_turing, force_static_6w, msvdd_pct, nvvdd_pct);
-        }
-        if (_wcsicmp(argv[1], L"rollback") == 0) {
-            int is_auto = (argc >= 3 && _wcsicmp(argv[2], L"--auto") == 0);
-            return cmd_rollback(is_auto);
-        }
-        if (_wcsicmp(argv[1], L"guard-loop") == 0) return cmd_guard_loop();
-        if (_wcsicmp(argv[1], L"enable-guard") == 0) return cmd_toggle_guard(1);
-        if (_wcsicmp(argv[1], L"disable-guard") == 0) return cmd_toggle_guard(0);
-        if (_wcsicmp(argv[1], L"build-offline") == 0) {
-            int force_static_6w = 0, msvdd_pct = 125, nvvdd_pct = 150;
-            const wchar_t *in_p = NULL, *out_p = NULL;
-            for (int i = 2; i < argc; ++i) {
-                if (_wcsicmp(argv[i], L"--static-6w") == 0) force_static_6w = 1;
-                else if (_wcsicmp(argv[i], L"--msvdd-weight") == 0 && i + 1 < argc) {
-                    if (!parse_weight_pct_w(argv[++i], &msvdd_pct)) { fprintf(stderr, "ERROR: --msvdd-weight must be 50..250.\n"); return 1; }
-                } else if (_wcsicmp(argv[i], L"--nvvdd-weight") == 0 && i + 1 < argc) {
-                    if (!parse_weight_pct_w(argv[++i], &nvvdd_pct)) { fprintf(stderr, "ERROR: --nvvdd-weight must be 50..250.\n"); return 1; }
-                } else if (!in_p) in_p = argv[i];
-                else if (!out_p) out_p = argv[i];
-                else { print_usage(); return 1; }
-            }
-            if (in_p && out_p) return cmd_build_offline(in_p, out_p, force_static_6w, msvdd_pct, nvvdd_pct);
-        }
-        print_usage();
-        return 1;
-    }
-
+    if (argc >= 2) return dispatch_command(argc, argv);
     for (;;) {
-        printf("\n=== NVIDIA RTX Mobile 210 MHz Fix v2.2 (%s) ===\n",
-               is_running_as_admin() ? "Administrator" : "Standard User");
-        printf("1. Diagnose GPU & VBIOS Topology (Read-Only)\n");
-        printf("2. Apply 210 MHz Fix (v2.2 Full Live Telemetry + Auto-Fallback, 60s Rollback)\n");
-        printf("3. Disable Fix & Restore Stock VBIOS\n");
-        printf("4. Enable 87 C Thermal Watchdog\n");
-        printf("5. Disable Thermal Watchdog\n");
-        printf("6. Apply v1 Static 6W Fallback (if NVVDD sensor faulty)\n");
-        printf("Q. Quit\n");
-        printf("Choice: ");
-        fflush(stdout);
-
-        char buf[32] = {0};
-        if (!fgets(buf, sizeof(buf), stdin)) break;
-        char c = (char)toupper((unsigned char)buf[0]);
+        char c = menu_choice();
         if (c == 'Q') break;
         if (c == '1') {
             cmd_diagnose(0);

@@ -7,8 +7,8 @@
 static int initialized;
 static int mode(const char *key) { return !strcmp(getenv("MOCK_MODE"), key); }
 
-int nvmlInitWithFlags(unsigned int flags) {
-    assert(flags == 2 && !initialized);
+int nvmlInit_v2(void) {
+    assert(!initialized);
     assert(!mode("suspended") && !mode("unknown") && !mode("unbound"));
     if (mode("incompatible")) return 18;
     initialized = 1;

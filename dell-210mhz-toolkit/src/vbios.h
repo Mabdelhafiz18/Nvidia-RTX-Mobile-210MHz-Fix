@@ -473,4 +473,52 @@ static int analyze_vbios(const uint8_t *rom, size_t rom_len, vbios_analysis_t *o
     return 1;
 }
 
+static inline void print_topology(const vbios_analysis_t *a) {
+#ifdef _WIN32
+    const char *full = " -> v2.1 Full Live Telemetry READY";
+    const char *live = " -> v2 Live TGP READY";
+    const char *fallback = " (v1 static-6w fallback)";
+#else
+    const char *full = "", *live = "", *fallback = "";
+#endif
+    printf("Legacy ROM          : base=0x%zx len=%zu bytes\n", a->legacy_base, a->legacy_len);
+    printf("EFI GOP Gap         : %zu bytes\n", a->efi_gap);
+    printf("Power Budget / Topo : 0x%zx / 0x%zx (TGP row=%u -> ch=%u, %.0f/%.0f/%.0f W)\n",
+           a->budget_offset, a->topo_offset, a->tgp_row, a->tgp_channel,
+           a->tgp_min_mw / 1000.0, a->tgp_rated_mw / 1000.0, a->tgp_max_mw / 1000.0);
+    printf("C0 Relations        : [%u..%u], constant rail ch=%u\n",
+           a->c0_rel_first, a->c0_rel_last, a->const_channel);
+    printf("Class-5 Sense Ch    :");
+    for (size_t i = 0; i < a->sense_channel_count; ++i) {
+        printf(" ch[%u](slope=%d)", a->sense_channels[i], a->sense_slopes[i]);
+    }
+    printf("\nLive Silicon Ch     : ");
+    if (a->has_live_nvvdd) {
+        if (a->has_msvdd) {
+            printf("ch[%u](slope=%d) ch[%u](slope=%d)", a->msvdd_ch, a->msvdd_slope, a->nvvdd_ch, a->nvvdd_slope);
+        } else {
+            printf("ch[%u](slope=%d)", a->nvvdd_ch, a->nvvdd_slope);
+        }
+        if (a->free_rel_start >= 0) {
+            if (a->has_chip_live_slots && a->chip_channel_count > 0) {
+                printf(" | chip=");
+                for (size_t i = 0; i < a->chip_channel_count; ++i) {
+                    printf("%sch[%u]", i ? "," : "", a->chip_channels[i]);
+                }
+                printf(" | free rel[%d..%d]%s",
+                       a->free_rel_start, a->free_rel_start + a->free_rel_count - 1, full);
+            } else {
+                printf(" | free rel[%d..%d]%s",
+                       a->free_rel_start, a->free_rel_start + a->free_rel_count - 1, live);
+            }
+        } else {
+            printf(" | no free rel slots%s", fallback);
+        }
+    } else {
+        printf("Not detected%s", fallback);
+    }
+    printf("\nC12 Rewire Match    : %s", a->has_c12_rewire ? "YES" : "No");
+    if (a->has_c12_rewire) printf(" (ch[%u] using sense ch[%u])", a->c12_idx, a->c12_mem_sense);
+}
+
 #endif

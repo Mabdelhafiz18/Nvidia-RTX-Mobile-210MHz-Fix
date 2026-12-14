@@ -74,6 +74,13 @@ static int pci_attr(const char *base, const char *key, unsigned int *out) {
     return 1;
 }
 
+static int valid_bdf(const char *id) {
+    static const char hex[] = "0123456789abcdefABCDEF";
+    return strlen(id) == 12 && id[4] == ':' && id[7] == ':' && id[10] == '.' &&
+           strspn(id, hex) == 4 && strspn(id + 5, hex) == 2 && strspn(id + 8, hex) == 2 &&
+           id[8] <= '1' && id[11] >= '0' && id[11] <= '7';
+}
+
 /* AMD integrated graphics and NVIDIA HDMI audio are not candidates. Never
  * pick index zero in an ambiguous configuration, even when a peer sleeps. */
 static int select_gpu(live_gpu_ctx_t *c) {
@@ -105,7 +112,7 @@ static int select_gpu(live_gpu_ctx_t *c) {
             strcpy(c->status, "Multiple NVIDIA display devices, target ambiguous");
             goto fail;
         }
-        if (strlen(id) != 12 || id[4] != ':' || id[7] != ':' || id[10] != '.' ||
+        if (!valid_bdf(id) ||
             !pci_attr(base, "device", &device) ||
             !pci_attr(base, "subsystem_vendor", &subvendor) ||
             !pci_attr(base, "subsystem_device", &subdevice)) goto fail;
@@ -144,8 +151,7 @@ static void read_nvidia_info(live_gpu_ctx_t *c) {
 }
 
 /* Public nvml.h ABI subset. PCI v3 contains both the legacy and full BDF.
- * nvmlInitWithFlags(NO_ATTACH) avoids implicit device attachment on init
- * and rejects MPS locality views with potentially repeated PCI IDs. */
+ */
 typedef struct nvmlDevice_st *device_t;
 typedef struct {
     char legacy[16];
@@ -229,10 +235,16 @@ static void read_telemetry(void *lib, device_t dev, live_gpu_ctx_t *c) {
 }
 
 static void load_nvml(live_gpu_ctx_t *c) {
+    /* An MPS locality view can return several handles for the same BDF. */
+    const char *mps = getenv("NVML_MPS_DEVICE_ENUMERATION");
+    if (mps && strcmp(mps, "0")) {
+        strcpy(c->status, "Skipped NVML (ambiguous MPS locality view)");
+        return;
+    }
     void *lib = dlopen(NVML, RTLD_NOW | RTLD_LOCAL);
     if (!lib) { strcpy(c->status, "NVML library unavailable"); return; }
-    int (*init)(unsigned int);
-    resolve(lib, "nvmlInitWithFlags", &init);
+    int (*init)(void);
+    resolve(lib, "nvmlInit_v2", &init);
     int (*shutdown)(void);
     resolve(lib, "nvmlShutdown", &shutdown);
     int (*by_bus)(const char *, device_t *);
@@ -247,7 +259,9 @@ static void load_nvml(live_gpu_ctx_t *c) {
 
     device_t dev = NULL;
     pci_info_t pci = {0};
-    int rc = init(2u);
+    /* Use lazy v2 after checking for one active NVIDIA display adapter.
+     * NO_ATTACH left that device undiscoverable on the Legion R620 driver. */
+    int rc = init();
     if (rc) {
         snprintf(c->status, sizeof(c->status), "NVML initialization failed (%d)", rc);
     } else {

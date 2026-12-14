@@ -3,10 +3,10 @@ set -eu
 src=dell-210mhz-toolkit/src
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-flags="${CFLAGS:--O2 -Wall -Wextra -Werror} -std=c11"
+flags="${CFLAGS:--O2 -Wall -Wextra -Werror} -std=c11 -UNDEBUG"
 ${CC:-cc} $flags -DGPU_TEST -I"$src" tests/test_gpu.c "$src/linux_gpu.c" -ldl ${LDFLAGS:-} -o "$tmp/check"
-${CC:-cc} $flags -fPIC -shared tests/mock_nvml.c -o "$tmp/complete.so"
-${CC:-cc} $flags -fPIC -shared -DINCOMPLETE tests/mock_nvml.c -o "$tmp/incomplete.so"
+${CC:-cc} $flags -fPIC -shared tests/mock_nvml.c ${LDFLAGS:-} -o "$tmp/complete.so"
+${CC:-cc} $flags -fPIC -shared -DINCOMPLETE tests/mock_nvml.c ${LDFLAGS:-} -o "$tmp/incomplete.so"
 cd "$tmp"
 pci=sys/bus/pci/devices
 dmi=sys/class/dmi/id
@@ -37,12 +37,16 @@ run_case missing
 ln -s incomplete.so libmock.so
 run_case incomplete
 ln -sf complete.so libmock.so
+NVML_MPS_DEVICE_ENUMERATION=1 MOCK_MODE=mps ./check
 for m in ok incompatible permission wrong-subsystem wrong-bdf partial; do run_case "$m"; done
 echo 0 > "$ac/online"
 run_case battery
 rm "$ac/online"
 run_case no-ac
 echo 1 > "$ac/online"
+mv "$n" "$pci/0000:0X:00.0"
+run_case malformed
+mv "$pci/0000:0X:00.0" "$n"
 echo 0x1234 > "$n/device"
 run_case unsupported
 echo 0x2560 > "$n/device"

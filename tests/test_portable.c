@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "sha256.h"
 #include "vbios.h"
+#include "thermal_guard.h"
 
 static int parse(const uint8_t *data, size_t size, vbios_analysis_t *a) {
     char error[256] = "";
@@ -11,6 +12,12 @@ static int parse(const uint8_t *data, size_t size, vbios_analysis_t *a) {
 }
 
 int main(void) {
+    int streak = 0;
+    for (int i = 0; i < 4; i++) assert(!guard_triggered(&streak, 87));
+    assert(!guard_triggered(&streak, 86));
+    for (int i = 0; i < 4; i++) assert(!guard_triggered(&streak, 88));
+    assert(!guard_triggered(&streak, UINT32_MAX));
+    assert(guard_triggered(&streak, 87));
     char hash[65];
     sha256_hex("abc", 3, hash);
     assert(!strcmp(hash, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"));
