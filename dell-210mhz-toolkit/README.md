@@ -1,5 +1,10 @@
 # NVIDIA RTX Mobile `210 MHz` Power-Cap Workaround & Clean Undervolt Curve Kit
 
+> **[Linux on Fedora — partial port](../docs/linux.md)** · Run `make` at the repository root.
+> The native tools support read-only diagnosis and isolated offline processing.
+> The GPU fix, rollback and watchdog are unavailable on Linux. The following
+> Windows instructions and upstream performance claims apply only to the original toolkit.
+
 > **[Download Latest Release (`v2.2.0` `.zip` + `SHA256SUMS.txt`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)** • Sibling fix: **[Dell G15 5510 CPU Undervolt Unlock](https://github.com/SimphiweGithub/Dell-G15-5510-CPU-Undervolt-Unlock)** • Experimental RTX 40-series: **[`experimental/rtx-40-ada`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/tree/experimental/rtx-40-ada)**
 
 Standalone Windows executables and C11 source tools for **Dell / Alienware laptops (default)**, **non-Dell Ampere Mobile laptops (`--allow-non-dell`)**, and **Turing Mobile laptops (`--allow-turing`)** stuck at **`210 MHz` (`SW Power Cap: Active`)** on modern NVIDIA drivers due to frozen implausible board-power telemetry (e.g., `~752.67 W` or `624 W` at idle).

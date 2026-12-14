@@ -144,7 +144,7 @@ x86_64 Windows GNU target and C11 with warnings as errors. When available,
 two 516,608-byte hash comparisons. The script also invokes live diagnosis and
 Afterburner inspection. Its conditional profile test removes a backup directory
 under the output tree. Keep regression builds isolated from real profiles
-and backups. No Windows build or fixture test has been run here.
+and backups. Windows runtime tests were not executed.
 
 ## Linux driver evidence
 
@@ -220,6 +220,34 @@ Successful Windows boost and changing displayed watts do not locate the cause.
 | Adapter, cooling or platform restriction | Compare OS mains status with NVML source, including undersized input where supported. Check the actual adapter against [Lenovo specifications](https://download.lenovo.com/pccbbs/pubs/legion_5pro_16ach6h/html_en/EN/product_features_specs_5_pro.html). Distinguish [thermal and brake events](https://docs.nvidia.com/deploy/nvml-api/620/api/group__nvmlClocksEventReasons.html) from software power capping. Stop if thermal or brake events appear. |
 | Dynamic Boost | [NVIDIA](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/dynamicboost.html) describes CPU/GPU power allocation and separate AC/DC requirements. DC controller errors do not prove AC failure. A [different Legion report](https://github.com/CachyOS/CachyOS-Settings/issues/203) implicates the service, while [similar errors](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1344) coexist with high clocks. No service change or reboot was attempted. |
 | Persistent telemetry or driver fault | Repeated fixed, implausible power across changing confirmed load, with sustained low clocks and software power capping, warrants vendor investigation. These data cannot isolate board sensing, firmware, driver processing or an OEM limit. Do not increase limits or force clocks. |
+
+### What the native program measured
+
+Repeated native diagnosis and Markdown reports on 15 December matched PCI,
+firmware, P8, 210/405 MHz, 0% utilization, 752.67 W and software cap mask 0x4.
+The configured limit call returned unavailable. Enforced, default and maximum
+limits were 55, 80 and 130 W respectively. The Linux adapter uses
+[`nvmlInit_v2`](https://docs.nvidia.com/deploy/nvml-api/620/api/group__nvmlInitializationAndCleanup.html)
+only after confirming a single active NVIDIA display device. During bring-up,
+NO_ATTACH produced PCI lookup error 6 on this driver. Lazy initialization
+succeeded with exact PCI and subsystem verification. Under the sandbox,
+initialization failed with code 9 and the program correctly retained static data.
+
+**The adapter and GPU disagree.** Linux ADP0 was online, including at boot.
+[`nvmlDeviceGetPowerSource`](https://docs.nvidia.com/deploy/nvml-api/620/api/group__nvmlDeviceQueries.html)
+repeatedly reported Battery. A [different laptop report](https://forums.developer.nvidia.com/t/rtx-4050-laptop-stuck-in-p3-low-power-cap-when-ac-is-plugged-in-during-gpu-load-restarting-nvidia-powerd-fixes-it/375678)
+describes stale policy after an AC transition. That could help explain a reduced
+budget, but does not account for a 752.67 W reading. The separate DC-controller
+errors and conservation mode do not establish cause. We have no evidence
+that restarting a system service would restore credible sensor feedback or
+preserve the existing policy on this machine. No such action was taken.
+
+Compare the OS and GPU source fields during normal AC use with a known-good,
+correctly rated supply. If they converge, separately check whether the anomalous
+wattage and software cap persist. An ordinary workload showing sustained
+utilization on the selected GPU can distinguish an idle clock from a lock.
+Retain redacted samples for Lenovo and NVIDIA. No forced power-source changes,
+stress tests, driver reloads or service restarts are part of this procedure.
 
 ### Read-only validation on the host
 
