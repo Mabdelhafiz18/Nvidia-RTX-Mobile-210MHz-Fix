@@ -4,7 +4,7 @@
 
 > **[Download Latest Release (`v2.2.0` standalone `.zip`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)** — no need to clone the full `evidence/` archive.
 >
-> **RTX 40-series (`AD10x` Mobile) testers:** See the separate [`experimental/rtx-40-ada`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/tree/experimental/rtx-40-ada) branch (`4050`–`4090 Mobile` parser with `1 MiB` registry ceiling, awaiting live RTX 40 hardware verification).
+> **RTX 40-series (`AD10x` Mobile):** Now promoted into [`main` (`v2.3.0+`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest) with universal `<= 512 KiB` `FWSEC_DBG` relocation and `--reboot-apply` / `confirm` for `616.x+` drivers.
 >
 > **Dell G15 5510 owners:** Also see **[Dell G15 5510 CPU Undervolt Unlock (`EC 0x0E9A` + `CpuSetup`)](https://github.com/SimphiweGithub/Dell-G15-5510-CPU-Undervolt-Unlock)** if ThrottleStop / Intel FIVR keeps re-locking after BIOS Recovery.
 
@@ -91,7 +91,7 @@ Open **GPU-Z** (Sensors tab) or **HWiNFO64** while plugged into AC power and run
 **No.** `dell-nv-210mhz-fix.exe` never flashes the physical SPI ROM chip. It patches a copy of your own VBIOS in RAM and writes it to Windows' reversible driver registry override (`REG_BINARY vbios`), backed by a **60-second dead-man rollback** and boot rollback task. Running `rollback` (or reinstalling drivers with DDU) restores stock immediately.
 
 **Does it work on non-Dell laptops (ASUS TUF, MSI, HP, Lenovo, Tongfang/Hansung) or RTX 20 / GTX 1660 Ti Mobile?**
-**Yes.** Affected **NVIDIA RTX 30-series Mobile (`GA10x`: RTX 3050, 3050 Ti, 3060, 3070, 3070 Ti, 3080)** laptops work with `--allow-non-dell` (or interactive Option `2`), and verified **Turing Mobile (`RTX 2060 / 2070 / 2080` & `GTX 1660 Ti Mobile`)** laptops work with `--allow-turing` (plus `--allow-non-dell` if non-Dell). Need **RTX 40-series (`AD10x` Mobile)** testing? Try the dedicated [`experimental/rtx-40-ada`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/tree/experimental/rtx-40-ada) branch.
+**Yes.** Affected **NVIDIA RTX 40-series Mobile (`AD10x`: RTX 4050–4090)** and **RTX 30-series Mobile (`GA10x`: RTX 3050–3080 Ti)** laptops work with `--allow-non-dell` (or interactive Option `2`), and verified **Turing Mobile (`RTX 2060 / 2070 / 2080` & `GTX 1660 Ti Mobile`)** laptops work with `--allow-turing` (plus `--allow-non-dell` if non-Dell).
 
 **Why did my GPU revert to `210 MHz` after a Windows or NVIDIA driver update?**
 A clean NVIDIA driver install replaces the GPU driver registry key. Run `dell-nv-210mhz-fix.exe check-reapply` to detect whether the override was cleared and reapply it cleanly from your current VBIOS.

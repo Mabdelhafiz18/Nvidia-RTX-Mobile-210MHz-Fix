@@ -1,20 +1,20 @@
 # NVIDIA RTX Mobile `210 MHz` Fix
 
-[![Release v2.2.0](https://img.shields.io/github/v/release/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix?label=Download%20Release)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)
+[![Release v2.3.0](https://img.shields.io/github/v/release/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix?label=Download%20Release)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](LICENSE)
 [![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6.svg)](#quick-start)
-[![GPUs: RTX 30 / RTX 20 / GTX 1660 Ti](https://img.shields.io/badge/GPUs-RTX%2030%20%7C%20RTX%2020%20%7C%20GTX%201660%20Ti%20Mobile-76B900.svg)](#supported-gpus--safety)
+[![GPUs: RTX 40 / RTX 30 / RTX 20 / GTX 1660 Ti](https://img.shields.io/badge/GPUs-RTX%2040%20%7C%20RTX%2030%20%7C%20RTX%2020%20%7C%20GTX%201660%20Ti%20Mobile-76B900.svg)](#supported-gpus--safety)
 
-Fix for NVIDIA laptop GPUs stuck at **`210 MHz`** with impossible frozen wattage (**`752.7 W`**, **`624 W`**, or `> 250 W` at idle) and **`SW Power Cap` / `PerfCap Reason: Pwr`** on modern drivers — restoring **live power telemetry, native TGP throttling, and full boost clocks** without flashing your GPU chip.
+Fix for NVIDIA laptop GPUs stuck at **`210 MHz`** with impossible frozen wattage (**`752.7 W`**, **`624 W`**, **`~590 W`**, or `> 250 W` at idle) and **`SW Power Cap` / `PerfCap Reason: Pwr`** on modern drivers — restoring **live power telemetry, native TGP throttling, and full boost clocks** without flashing your GPU chip.
 
-> **[Download Standalone Toolkit (`v2.2.0` `.zip`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)** — no `git clone` required.
+> **[Download Standalone Toolkit (`v2.3.0` `.zip`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)** — no `git clone` required.
 >
-> - **RTX 40-series (`RTX 4050–4090 Mobile`) testers:** See the separate [`experimental/rtx-40-ada`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/tree/experimental/rtx-40-ada) branch.
+> - **New in `v2.3.0`:** Full **RTX 40-series (`AD10x` Ada Mobile)** support via universal `<= 512 KiB` `FWSEC_DBG` (`0x45`) table relocation + **`--reboot-apply` / `confirm`** for NVIDIA `616.x+ / 621.x` drivers.
 > - **Dell G15 5510 CPU ThrottleStop locked after BIOS Recovery?** See the sibling **[Dell G15 5510 CPU Undervolt Unlock](https://github.com/SimphiweGithub/Dell-G15-5510-CPU-Undervolt-Unlock)** repo.
 
 ---
 
-## Before vs. After (`v2.2` Full Live Telemetry)
+## Before vs. After (`v2.3` Full Live Telemetry)
 
 | Before — Broken Rail (`210 MHz`, `752.7 W`, `PerfCap: Pwr`) | After — Live Silicon Telemetry (`1,702 MHz`, `24.8 W` Live Split) |
 | :---: | :---: |
@@ -41,9 +41,9 @@ Run **`dell-nv-210mhz-fix.exe diagnose`** (100% read-only, no Admin rights neede
 
 ## Quick Start (4 Steps)
 
-1. **[Download `dell-210mhz-toolkit-v2.2.0-win64.zip`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)** and extract it anywhere.
+1. **[Download `dell-210mhz-toolkit-v2.3.0-win64.zip`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)** and extract it anywhere.
 2. Plug in your **AC power adapter** and run **`dell-nv-210mhz-fix.exe`**.
-3. Press **`1`** (**Diagnose**) to verify your VBIOS topology passes, then press **`2`** (**Apply**) to install the reversible registry override *(auto-elevates and arms a **60-second dead-man rollback** + boot rollback)*.
+3. Press **`1`** (**Diagnose**) to verify your VBIOS topology passes, then press **`2`** (**Apply**) to install the reversible registry override *(auto-elevates and arms a **60-second dead-man rollback** + boot rollback; on NVIDIA **`616.x+` drivers**, choose **Reboot-Apply**, perform a full Windows Restart, then press **`7`** / `confirm` within 3 minutes)*.
 4. *(Recommended)* Run **`ab-clean-curve.exe`** for a cool **`850 mV` / `800 mV`** MSI Afterburner curve, and press **`4`** in `dell-nv-210mhz-fix.exe` to enable the **87 °C thermal watchdog**.
 
 <details>
@@ -57,11 +57,16 @@ Run **`dell-nv-210mhz-fix.exe diagnose`** (100% read-only, no Admin rights neede
 # Check if a driver update wiped the override (exit 0 = active, 2 = missing)
 .\bin\dell-nv-210mhz-fix.exe check-reapply
 
-# Apply on Dell / Alienware RTX 30-series (default)
+# Apply on Dell / Alienware RTX 30 or RTX 40-series (default)
 .\bin\dell-nv-210mhz-fix.exe apply
 
-# Apply on non-Dell RTX 30-series (ASUS TUF, MSI, HP, Tongfang, etc.)
+# Apply on non-Dell RTX 30 or RTX 40-series (ASUS TUF, MSI, HP, Tongfang/Avell, etc.)
 .\bin\dell-nv-210mhz-fix.exe apply --allow-non-dell
+
+# Apply on NVIDIA 616.x+ / 621.x drivers (stages 3-min post-boot auto-rollback)
+.\bin\dell-nv-210mhz-fix.exe apply --allow-non-dell --reboot-apply
+# ... perform a full Windows Restart, then confirm within 3 minutes:
+.\bin\dell-nv-210mhz-fix.exe confirm
 
 # Apply on verified Turing Mobile (RTX 2060/2070/2080 or GTX 1660 Ti Mobile)
 .\bin\dell-nv-210mhz-fix.exe apply --allow-non-dell --allow-turing
@@ -84,26 +89,28 @@ Full step-by-step guides: [Toolkit README](dell-210mhz-toolkit/README.md) • [G
 
 | Architecture | Supported Mobile GPUs | Opt-In Flag | Registry Cap |
 | :--- | :--- | :--- | :--- |
+| **Ada (`AD10x`)** | RTX 4050, 4060, 4070, 4080, 4090 Mobile | Dell default / `--allow-non-dell` | `<= 512 KiB` *(`FWSEC_DBG` reloc)* |
 | **Ampere (`GA10x`)** | RTX 3050, 3050 Ti, 3060, 3070, 3070 Ti, 3080, 3080 Ti | Dell default / `--allow-non-dell` | `<= 512 KiB` |
 | **Turing (`TU10x` / `TU116`)** | RTX 2060, 2070, 2080 (incl. Super) & GTX 1660 Ti Mobile | `--allow-turing` *(+ `--allow-non-dell` if non-Dell)* | `<= 512 KiB` |
-| **Ada (`AD10x`)** | RTX 4050, 4060, 4070, 4080, 4090 Mobile *(offline-verified, awaiting live confirmation)* | See [`experimental/rtx-40-ada`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/tree/experimental/rtx-40-ada) branch | `<= 1 MiB` *(exp.)* |
 
 **Why it's safe:**
-- **Zero permanent GPU flashing:** Reads your laptop's own running VBIOS via NVAPI, patches only Power Topology / sense slopes in RAM, and writes a reversible Windows `REG_BINARY vbios` driver override.
-- **Triple rollback protection:** **60-second dead-man timer** (auto-reverts if you don't confirm display stability), **boot rollback task** (uses `S-1-5-18` SID + UTF-16LE XML so non-English Windows works cleanly), and **1-click `rollback`** (or Safe Mode / DDU restore).
-- **Automatic live silicon telemetry (`v2.2`):** Rewires `C0` (`Board Power`) and `C1`/`C11` (`GPU Chip`) onto healthy `MSVDD` + `NVVDD` rails (`1.00×const + 1.25×MSVDD + 1.50×NVVDD` on Ampere; `1.00×const + 1.60×NVVDD` on Turing), restoring real wattage & native Dynamic Boost — or falling back cleanly to `--static-6w` if silicon channels are absent.
+- **Zero permanent GPU flashing:** Reads your laptop's own running VBIOS via NVAPI, patches only Power Topology / sense slopes in RAM, and writes a reversible Windows `REG_BINARY vbios` driver override. On **RTX 40 Ada Mobile**, tables above `512 KiB` are relocated cleanly into the unused debug-silicon `FWSEC_DBG` (`0x45`) slot (unconditionally skipped on retail production GPUs per NVIDIA `kern_vbios.c`), leaving `FWSEC_PROD` (`0x85`) 100% untouched.
+- **Triple rollback protection:** **60-second dead-man timer** (or **3-minute post-boot dead-man rollback** via `--reboot-apply` + `confirm` on `616.x+` drivers), **boot rollback task** (uses `S-1-5-18` SID + UTF-16LE XML so non-English Windows works cleanly), and **1-click `rollback`** (or Safe Mode / DDU restore).
+- **Automatic live silicon telemetry (`v2.3`):** Rewires `C0` (`Board Power`) and `C1`/`C11` (`GPU Chip`) onto healthy `MSVDD` + `NVVDD` rails (`1.00×const + 1.25×MSVDD + 1.50×NVVDD` on Ampere/Ada; `1.00×const + 1.60×NVVDD` on Turing), restoring real wattage & native Dynamic Boost — or falling back cleanly to `--static-6w` if silicon channels are absent.
 
 ---
 
 ## Verified Systems & Results
 
-| Laptop | GPU & PCI ID | Driver | Before → After (`@ 850 mV` flat cap) |
+| Laptop | GPU & PCI ID | Driver | Before → After |
 | :--- | :--- | :--- | :--- |
-| **Dell G15 5510** *(live)* | RTX 3060 (`GA106`, `10DE:2520`, Subsys `1028:0A64`) | `610.62` | `752.7 W / 210 MHz` → **`1,800–1,852 MHz`** (`1,993` Steel Nomad, `77 °C` peak) |
+| **Avell STORM BS** *(Tongfang, live)* | RTX 4050 (`AD107`, `10DE:28A1`, Subsys `1D05:1243`) | `621.47` | `~590 W / 210 MHz` → **`2,370 MHz / 8,001 MHz`** (`8.66–14.12 W` live idle, `800 mV` curve, `--reboot-apply`) |
+| **Dell G15 5510** *(live)* | RTX 3060 (`GA106`, `10DE:2520`, Subsys `1028:0A64`) | `610.62` | `752.7 W / 210 MHz` → **`1,800–1,852 MHz @ 850 mV`** (`1,993` Steel Nomad, `77 °C` peak) |
 | **Hansung TFG5577XG** *(live)* | RTX 3070 (`GA104`, `10DE:249D`, Subsys `1D05:1113`) | `621.24` | [`624 W / 210 MHz`](evidence/screenshots/community/hansung-tfg5577xg-rtx3070/01-diagnose-before-624w.png) → [**`1,710 MHz @ 850 mV`**](evidence/screenshots/community/hansung-tfg5577xg-rtx3070/02-gpuz-after-1710mhz-850mv.png) (`70.7 °C` GPU) |
 | **ASUS TUF F17 (`FX706HEB`)** *(live)* | RTX 3050 Ti (`GA107`, `10DE:25A0`, Subsys `1043:142C`) | `576.80` | `752.7 W / 210–308 MHz` → **`1,800 MHz @ 850 mV`** |
-| **Offline `build-offline` (`14/14`)** | Dell, ASUS, HP, MSI (`1660 Ti`, `2060–2080`, `3050–3080`) | — | All 14 reference Mobile VBIOS & dual-bank SPI `.rom` images verified `<= 512 KiB` |
+| **Offline `build-offline` (`20/20`)** | Dell, ASUS, HP, MSI, Clevo (`1660 Ti`, `2060–2080`, `3050–3080`, `4050–4090`) | — | All 20 reference Mobile VBIOS & dual-bank SPI `.rom` images verified `<= 512 KiB` |
 
+- **Live Ada verification:** Confirmed on **RTX 4050 Laptop (`621.47`)** by `@JoaoDalri` ([Issue #4](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/issues/4)); the same `FWSEC_DBG` (`0x45`) `<= 512 KiB` relocation layout was also independently confirmed on **RTX 4070 Laptop (`10DE:2820`)**.
 - **Live `v2.1+` wattage verification (`Dell G15 5510`, Driver `610.62`):** **`24.8 W`** idle (`13.1 W` Chip + `11.7 W` `PWR_SRC`) → **`62.7–72.1 W`** gaming (`850 mV`, `71 °C`) → **`125.9–130.6 W` (`140.15 W` peak)** stock Dynamic Boost modulation without dropping back to `210 MHz`.
 - **Related diagnosis (Issue #1):** **ASUS TUF F15 (`FX506HCB`, RTX 3050 `GA107`)** matched the identical `752.673 W` / `22.715 V` broken rail fault while retaining live `NVVDD` telemetry.
 
@@ -120,8 +127,11 @@ No hardware SPI flashing occurs. It only sets a Windows registry `REG_BINARY vbi
 **Why did my GPU go back to `210 MHz` after updating NVIDIA drivers?**
 Clean driver installs reset the driver registry key. Run `dell-nv-210mhz-fix.exe check-reapply` (returns exit code `2` if missing) and re-run Option `2` (`apply`) in seconds.
 
-**Should I use `v2.2` Live Telemetry or `--static-6w`?**
-Use default **v2.2 Live Telemetry** so GPU-Z wattage and stock TGP/Dynamic Boost throttling keep working normally. Only use `--static-6w` (Option `6`) if your unit has faulty internal `NVVDD` telemetry — and always pair `--static-6w` with a flat `800–850 mV` Afterburner curve and the 87 °C thermal watchdog.
+**Why did `apply` say `Post-restart NVAPI readback: MISMATCH` on NVIDIA `616.x+ / 621.x` drivers?**
+NVIDIA `616.x+` drivers in default mode cache the VBIOS until a full Windows restart rather than reloading on a PnP disable/enable. Run `apply --reboot-apply` (or choose Reboot-Apply in menu Option `2`), perform a full **Windows Restart** (`Start -> Restart`, not Fast Startup Shut Down), then run `confirm` (Option `7`) within 3 minutes of login.
+
+**Should I use `v2.3` Live Telemetry or `--static-6w`?**
+Use default **v2.3 Live Telemetry** so GPU-Z wattage and stock TGP/Dynamic Boost throttling keep working normally. Only use `--static-6w` (Option `6`) if your unit has faulty internal `NVVDD` telemetry — and always pair `--static-6w` with a flat `800–850 mV` Afterburner curve and the 87 °C thermal watchdog.
 
 ---
 
