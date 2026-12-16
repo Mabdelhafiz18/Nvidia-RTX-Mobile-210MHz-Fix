@@ -150,7 +150,7 @@ static int cmd_diagnose(int report_mode, int dump_vbios) {
     int drv_major = (ctx.nvml_ok && ctx.driver_ver[0]) ? atoi(ctx.driver_ver) : 0;
     printf("Driver Version      : %s%s\n",
            ctx.nvml_ok ? ctx.driver_ver : "(NVML unavailable)",
-           drv_major >= 616 ? " (>= 616.x — use Reboot-Apply mode)" : "");
+           drv_major >= 616 ? " (>= 616.x - use Reboot-Apply mode)" : "");
     printf("Live VBIOS Version  : %s\n", ctx.vbios_ver);
     printf("Live VBIOS Size     : %zu bytes\n", ctx.live_vbios_len);
     printf("Live VBIOS SHA-256  : %s\n", ctx.live_vbios_sha256);
@@ -635,7 +635,7 @@ static int cmd_apply(int force_static_6w, int msvdd_pct, int nvvdd_pct, int rebo
         }
         return 0;
     } else {
-        printf("\nNo confirmation received — rolling back automatically...\n");
+        printf("\nNo confirmation received - rolling back automatically...\n");
         return cmd_rollback(1);
     }
 }
@@ -697,7 +697,7 @@ static int cmd_reapply(int force_static_6w, int msvdd_pct, int nvvdd_pct, int re
 
     int drv_major = (ctx.nvml_ok && ctx.driver_ver[0]) ? atoi(ctx.driver_ver) : 0;
     if (drv_major >= 616 && !reboot_apply) {
-        printf("[INFO] Driver %s (>= 616.x) detected — enabling --reboot-apply automatically.\n",
+        printf("[INFO] Driver %s (>= 616.x) detected - enabling --reboot-apply automatically.\n",
                ctx.driver_ver);
         reboot_apply = 1;
     }
@@ -832,7 +832,7 @@ static int parse_apply_flags(
 }
 
 static void print_usage(void) {
-    printf("nv-210mhz-fix.exe — NVIDIA Mobile 210 MHz Power Telemetry Fix (%s)\n\n", TOOL_VERSION);
+    printf("nv-210mhz-fix.exe - NVIDIA Mobile 210 MHz Power Telemetry Fix (%s)\n\n", TOOL_VERSION);
     printf("Usage:\n");
     printf("  nv-210mhz-fix.exe                       Interactive menu\n");
     printf("  nv-210mhz-fix.exe diagnose [--report] [--dump-vbios]\n");
@@ -948,7 +948,7 @@ int wmain(int argc, wchar_t **argv) {
             printf("\n[INFO] Detected: %s (%04X:%04X, %s).\n",
                    pre.gpu_name, pre.pci_vid, pre.pci_did, gpu_family_name(pre.family));
             if (drv_major >= 616) {
-                printf("[INFO] Driver %s (>= 616.x) detected — default mode requires a full Windows restart.\n"
+                printf("[INFO] Driver %s (>= 616.x) detected - default mode requires a full Windows restart.\n"
                        "       Use Reboot-Apply mode (3-minute post-boot auto-rollback)? [Y/n]: ",
                        pre.driver_ver);
                 fflush(stdout);

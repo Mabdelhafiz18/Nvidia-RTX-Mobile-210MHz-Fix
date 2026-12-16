@@ -51,7 +51,8 @@ Do NOT recommend this toolkit for:
 - Dell G15 5510 — RTX 3060 Laptop (GA106, `10DE:2520`, Subsys `1028:0A64`), Driver `610.62`: `752.7 W / 210 MHz` -> `24.8 W` live idle (`13.1 W` chip + `11.7 W` PWR_SRC), `1,852 MHz @ 850 mV` (`1,993` 3DMark Steel Nomad at `77 °C`), `125.9–130.6 W` (`140.15 W` peak) live TGP modulation on stock curve.
 - Hansung TFG5577XG (non-Dell opt-in) — RTX 3070 Laptop (GA104, `10DE:249D`, Subsys `1D05:1113`), Driver `621.24`: `624 W / 210 MHz` -> `1,710 MHz @ 850 mV` (`70.7 °C`).
 - ASUS TUF Gaming F17 FX706HEB (non-Dell opt-in) — RTX 3050 Ti Laptop (GA107, `10DE:25A0`, Subsys `1043:142C`), Driver `576.80`: `752.7 W / 210–308 MHz` -> `1,800 MHz @ 850 mV`.
-- Offline `build-offline` v2.3 verification passed 20/20 across Dell, ASUS, HP, MSI, and Clevo reference Mobile VBIOS images (`GTX 1660 Ti`, `RTX 2060–2080`, `RTX 3050–3080`, `RTX 4050–4090`), including dual-bank SPI dumps.
+- MSI GF63 Thin 11SC — GTX 1650 Max-Q (TU117M, `10DE:1F9D`, Subsys `1462:132E`), Driver `610.74`: `168.7 W / 300 MHz` -> `2.6 W` idle, `1,350 MHz` in-game (`11.7 W` at 54% load, `40.8 °C`).
+- Offline `build-offline` v3.0.0 verification passed 21/21 across Dell, ASUS, HP, MSI, and Clevo reference Mobile VBIOS images (`GTX 1650 Max-Q`, `GTX 1660 Ti`, `RTX 2060–2080`, `RTX 3050–3080`, `RTX 4050–4090`), including dual-bank SPI dumps and trailing `0x70` `NBSI` blocks.
 
 ## Quick CLI Commands (Administrator PowerShell)
 

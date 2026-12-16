@@ -28,8 +28,9 @@ Standalone Windows executables and modular C11 source tools (`src/core/` + `src/
 | **Dell G15 5510** | RTX 3060 Laptop (`GA106`, `10DE:2520`, Subsys `1028:0A64`) | `610.62` | `752.7 W / 210 MHz` → **`1,800–1,852 MHz @ 850 mV`** (`1,993` Steel Nomad, `77 °C` peak) |
 | **Hansung TFG5577XG** | RTX 3070 Laptop (`GA104`, `10DE:249D`, Subsys `1D05:1113`) | `621.24` | `624 W / 210 MHz` → **`1,710 MHz @ 850 mV`** (`95%` load, `70.7 °C` GPU / `77.1 °C` hotspot) |
 | **ASUS TUF Gaming F17 (`FX706HEB`)** | RTX 3050 Ti Laptop (`GA107`, `10DE:25A0`, Subsys `1043:142C`) | `576.80` | `752.7 W / 210–308 MHz` → **`1,800 MHz @ 850 mV`** (`~6.1 W` spoofed, full boost restored) |
+| **MSI GF63 Thin 11SC** | GTX 1650 Max-Q (`TU117M`, `10DE:1F9D`, Subsys `1462:132E`) | `610.74` | `168.7 W / 300 MHz` → **`1,350 MHz` in-game** (`2.6 W` idle, `11.7 W` @ 54% load, `40.8 °C`) |
 
-> **Related diagnoses:** **ASUS TUF F15 (`FX506HCB`, RTX 3050 `GA107`)** (Issue #1) and **MSI GF63 Thin 11SC (`GTX 1650 Max-Q`, `TU117` `10DE:1F9D`)** (Issue #5, offline-verified at `288,768 B` with all 4 image checksums `0x00`).
+> **Related diagnosis:** **ASUS TUF F15 (`FX506HCB`, RTX 3050 `GA107`)** (Issue #1) matched the identical `752.673 W` / `22.715 V` broken rail fault signature while keeping live `NVVDD` output telemetry.
 
 > [!IMPORTANT]
 > **Live Silicon Telemetry vs. `--static-6w` Fallback:**
