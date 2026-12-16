@@ -1,14 +1,14 @@
-name: Build RTX 30-Series 210 MHz Toolkit
+name: Build NVIDIA Mobile 210 MHz Toolkit
 
 on:
   push:
     branches: [main]
     paths:
-      - 'dell-210mhz-toolkit/**'
+      - 'nv-210mhz-toolkit/**'
       - '.github/workflows/build-toolkit.yml'
   pull_request:
     paths:
-      - 'dell-210mhz-toolkit/**'
+      - 'nv-210mhz-toolkit/**'
       - '.github/workflows/build-toolkit.yml'
   workflow_dispatch:
 
@@ -26,36 +26,62 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force -Path dell-210mhz-toolkit/bin | Out-Null
+          New-Item -ItemType Directory -Force -Path nv-210mhz-toolkit/bin | Out-Null
           $cflags = @('-target', 'x86_64-windows-gnu', '-std=c11', '-O2', '-s', '-Wall', '-Wextra', '-Werror')
-          zig cc @cflags dell-210mhz-toolkit/src/dell_nv_210mhz_fix.c -o dell-210mhz-toolkit/bin/dell-nv-210mhz-fix.exe -lsetupapi -ladvapi32 -lshell32
+          $coreSrcs = @(
+            'nv-210mhz-toolkit/src/core/sha256.c',
+            'nv-210mhz-toolkit/src/core/vbios_parse.c',
+            'nv-210mhz-toolkit/src/core/ada_reloc.c',
+            'nv-210mhz-toolkit/src/core/vbios_patch.c'
+          )
+          $winSrcs = @(
+            'nv-210mhz-toolkit/src/win32/win_gpu.c',
+            'nv-210mhz-toolkit/src/win32/win_safety.c',
+            'nv-210mhz-toolkit/src/win32/main.c'
+          )
+          zig cc @cflags @coreSrcs @winSrcs -o nv-210mhz-toolkit/bin/nv-210mhz-fix.exe -lsetupapi -ladvapi32 -lshell32
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          zig cc @cflags dell-210mhz-toolkit/src/ab_clean_curve.c -o dell-210mhz-toolkit/bin/ab-clean-curve.exe -ladvapi32 -lshell32 -lm
+          zig cc @cflags nv-210mhz-toolkit/src/core/sha256.c nv-210mhz-toolkit/src/ab_clean_curve.c -o nv-210mhz-toolkit/bin/ab-clean-curve.exe -ladvapi32 -lshell32 -lm
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          .\dell-210mhz-toolkit\bin\dell-nv-210mhz-fix.exe --help
+          .\nv-210mhz-toolkit\bin\nv-210mhz-fix.exe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\nv-210mhz-toolkit\bin\ab-clean-curve.exe --help
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          Get-FileHash -Algorithm SHA256 dell-210mhz-toolkit/bin/*.exe | Format-Table -AutoSize
+          Get-FileHash -Algorithm SHA256 nv-210mhz-toolkit/bin/*.exe | Format-Table -AutoSize
 
           $stockRom = 'evidence/runs/nvapi-running-vbios-20261109.bin'
           if (Test-Path $stockRom) {
-            $tmp = Join-Path $env:TEMP 'ci-v21.bin'
-            .\dell-210mhz-toolkit\bin\dell-nv-210mhz-fix.exe build-offline $stockRom $tmp
+            $testExe = Join-Path $env:TEMP 'test_core.exe'
+            zig cc -std=c11 -O2 -Wall -Wextra -Werror nv-210mhz-toolkit/tests/test_core.c @coreSrcs -o $testExe
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $h = (Get-FileHash -Algorithm SHA256 $tmp).Hash
-            if ($h -ne 'E9D259D4A047649CDE378DAB26723959CCFF398660406159B31BCEABEB7B6D9F') {
-              throw "v2.1 build-offline SHA-256 mismatch: $h"
+            & $testExe $stockRom
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            $tmp = Join-Path $env:TEMP 'ci-v2.bin'
+            .\nv-210mhz-toolkit\bin\nv-210mhz-fix.exe build-offline $stockRom $tmp
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $h2 = (Get-FileHash -Algorithm SHA256 $tmp).Hash
+            if ($h2 -ne 'E9D259D4A047649CDE378DAB26723959CCFF398660406159B31BCEABEB7B6D9F') {
+              throw "v2 build-offline SHA-256 mismatch: $h2"
             }
-            Write-Host "CI build-offline v2.1 SHA-256 verified: $h"
+
+            .\nv-210mhz-toolkit\bin\nv-210mhz-fix.exe build-offline --static-6w $stockRom $tmp
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $h1 = (Get-FileHash -Algorithm SHA256 $tmp).Hash
+            if ($h1 -ne '8BCEBB313011F95CF879751BF11685E58495CE02C2A7D3F946CD60B5C4754153') {
+              throw "v1 --static-6w build-offline SHA-256 mismatch: $h1"
+            }
+            Write-Host "CI test_core & build-offline SHA-256 verified ($h2 / $h1)"
           }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: rtx-30-210mhz-toolkit-win64
+          name: nv-210mhz-toolkit-win64
           path: |
-            dell-210mhz-toolkit/bin/dell-nv-210mhz-fix.exe
-            dell-210mhz-toolkit/bin/ab-clean-curve.exe
-            dell-210mhz-toolkit/README.md
-            dell-210mhz-toolkit/LICENSE
-            dell-210mhz-toolkit/docs/*.md
+            nv-210mhz-toolkit/bin/nv-210mhz-fix.exe
+            nv-210mhz-toolkit/bin/ab-clean-curve.exe
+            nv-210mhz-toolkit/README.md
+            nv-210mhz-toolkit/LICENSE
+            nv-210mhz-toolkit/docs/*.md
