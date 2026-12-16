@@ -33,10 +33,20 @@ static int is_ampere_mobile_did(uint16_t did) {
 }
 
 static int is_turing_mobile_did(uint16_t did) {
-    /* Verified Turing Mobile families: TU104/TU106 (RTX 2060/2070/2080/Super) + TU116 (GTX 1660 Ti Mobile) */
-    return ((did >= 0x1E90u && did <= 0x1EF7u) ||
-            (did >= 0x1F10u && did <= 0x1F55u) ||
-            did == 0x2191u || did == 0x21D1u);
+    /* Verified Turing Mobile families:
+     *   TU104/TU106: RTX 2060/2070/2080/Super Mobile
+     *   TU116M/BM:   GTX 1660 Ti Mobile (0x2191, 0x21D1) & GTX 1650 Ti Mobile (0x2192)
+     *   TU117M/BM:   GTX 1650 / 1650 Max-Q / 1650 Ti / Refresh Mobile (excludes MX450/MX550) */
+    switch (did) {
+        case 0x1F91u: case 0x1F92u: case 0x1F94u: case 0x1F95u:
+        case 0x1F96u: case 0x1F99u: case 0x1F9Du:
+        case 0x1FD9u: case 0x1FDDu:
+        case 0x2191u: case 0x2192u: case 0x21D1u:
+            return 1;
+        default:
+            return ((did >= 0x1E90u && did <= 0x1EF7u) ||
+                    (did >= 0x1F10u && did <= 0x1F55u));
+    }
 }
 
 static int is_ada_mobile_did(uint16_t did) {
@@ -1259,11 +1269,67 @@ static int patch_and_relocate_vbios(
         }
     }
 
-    int32_t delta_sum = 0;
-    for (size_t k = 0; k < eff_len - 1; ++k) {
-        delta_sum += (int32_t)work[k] - (int32_t)src[k];
+    /* Repair each modified PCI/NPDS image's own tail 8-bit checksum byte so trailing
+     * OEM blocks (e.g. type=0x70 NBSI after 0xE0) stay untouched and valid. */
+    size_t pos = out_info->legacy_base;
+    while (pos + 0x20u <= eff_len) {
+        uint16_t sig = rd_u16(work + pos);
+        if (sig != 0xAA55u && sig != 0x4E56u) break;
+        uint16_t pcir_rel = rd_u16(work + pos + 0x18u);
+        if (pcir_rel >= 0x200u || pos + (size_t)pcir_rel + 0x18u > eff_len) break;
+        if (memcmp(work + pos + pcir_rel, "PCIR", 4) != 0 &&
+            memcmp(work + pos + pcir_rel, "NPDS", 4) != 0) {
+            break;
+        }
+        size_t ilen = (size_t)rd_u16(work + pos + pcir_rel + 16u) * 512u;
+        for (size_t off = pos + pcir_rel; off + 16u <= eff_len && off < pos + pcir_rel + 0x60u; off += 4u) {
+            if (memcmp(work + off, "NPDE", 4) == 0) {
+                uint16_t nblk = rd_u16(work + off + 8u);
+                if (nblk > 0) {
+                    size_t nlen = (size_t)nblk * 512u;
+                    if (pos + nlen <= eff_len) ilen = nlen;
+                }
+                break;
+            }
+        }
+        if (ilen < 512u || pos + ilen > eff_len) break;
+
+        int dirty = 0;
+        int32_t img_delta = 0;
+        uint32_t orig_sum = 0;
+        for (size_t k = pos; k < pos + ilen - 1u; ++k) {
+            if (work[k] != src[k]) dirty = 1;
+            img_delta += (int32_t)work[k] - (int32_t)src[k];
+            orig_sum += src[k];
+        }
+        orig_sum += src[pos + ilen - 1u];
+
+        if (dirty) {
+            work[pos + ilen - 1u] = (uint8_t)(((int32_t)src[pos + ilen - 1u] - img_delta) & 0xFF);
+            if ((orig_sum & 0xFFu) == 0u) {
+                uint32_t new_sum = 0;
+                for (size_t k = pos; k < pos + ilen; ++k) new_sum += work[k];
+                if ((new_sum & 0xFFu) != 0u) {
+                    free(work);
+                    snprintf(err, err_sz, "Image checksum repair failed at 0x%zx", pos);
+                    return 0;
+                }
+            }
+        }
+        pos += ilen;
     }
-    work[eff_len - 1] = (uint8_t)(((int32_t)src[eff_len - 1] - delta_sum) & 0xFF);
+
+    int uncovered_dirty = 0;
+    for (size_t k = pos; k < eff_len; ++k) {
+        if (work[k] != src[k]) { uncovered_dirty = 1; break; }
+    }
+    if (uncovered_dirty && eff_len > 0) {
+        int32_t delta_sum = 0;
+        for (size_t k = 0; k < eff_len - 1u; ++k) {
+            delta_sum += (int32_t)work[k] - (int32_t)src[k];
+        }
+        work[eff_len - 1u] = (uint8_t)(((int32_t)src[eff_len - 1u] - delta_sum) & 0xFF);
+    }
 
     /* 5. Strip any pre-legacy prefix, excise intervening EFI GOP gap, and trim duplicate Bank 1 if dual-bank */
     size_t after_legacy = out_info->legacy_base + out_info->legacy_len;
@@ -1803,7 +1869,7 @@ static int cmd_diagnose(int report_mode) {
     }
 
     printf("=================================================================\n");
-    printf(" NVIDIA RTX Mobile 210 MHz Diagnostic v2.3.0 (Read-Only)\n");
+    printf(" NVIDIA RTX Mobile 210 MHz Diagnostic v2.3.1-tu117-test (Read-Only)\n");
     printf("=================================================================\n");
     printf("System Manufacturer : %s\n", ctx.smbios.sys_manufacturer[0] ? ctx.smbios.sys_manufacturer : "(unknown)");
     printf("System Product      : %s\n", ctx.smbios.sys_product[0] ? ctx.smbios.sys_product : "(unknown)");
@@ -1824,7 +1890,7 @@ static int cmd_diagnose(int report_mode) {
            ctx.pci_vid, ctx.pci_did, ctx.subsys_vid, ctx.subsys_did);
     printf("Mobile GPU Gate     : %s\n",
            ctx.is_ampere_mobile ? "PASS (Ampere GA10x Mobile)" :
-           ctx.is_turing_mobile ? "PASS (Turing TU10x/TU116 Mobile — opt-in via --allow-turing)" :
+           ctx.is_turing_mobile ? "PASS (Turing TU10x/TU116/TU117 Mobile — opt-in via --allow-turing)" :
            ctx.is_ada_mobile    ? "PASS (Ada AD10x Mobile — <= 512 KiB FWSEC_DBG relocation)" :
                                   "FAIL (unsupported PCI Device ID)");
     printf("Driver Version      : %s\n", ctx.nvml_ok ? ctx.driver_ver : "(NVML unavailable)");
@@ -2114,8 +2180,8 @@ static int cmd_apply(int allow_non_dell, int allow_turing, int force_static_6w, 
         if (!allow_turing) {
             fprintf(stderr,
                     "ERROR: Turing Mobile GPU detected (%s, %04X:%04X).\n"
-                    "       Turing (RTX 20 / GTX 1660 Ti Mobile) is offline-verified and requires explicit\n"
-                    "       opt-in via --allow-turing (or interactive Option 2) with 60s auto-rollback.\n",
+                    "       Turing (RTX 20 / GTX 1650-1660 Ti Mobile) requires explicit opt-in via\n"
+                    "       --allow-turing (or interactive Option 2) with 60s auto-rollback.\n",
                     ctx.gpu_name, ctx.pci_vid, ctx.pci_did);
             free_live_context(&ctx);
             return 1;
@@ -2421,7 +2487,7 @@ static int parse_weight_pct_w(const wchar_t *s, int *out_pct) {
 }
 
 static void print_usage(void) {
-    printf("dell-nv-210mhz-fix.exe — NVIDIA RTX Mobile 210 MHz Workaround (v2.3.0)\n\n");
+    printf("dell-nv-210mhz-fix.exe — NVIDIA RTX Mobile 210 MHz Workaround (v2.3.1-tu117-test)\n\n");
     printf("Usage:\n");
     printf("  dell-nv-210mhz-fix.exe                       Interactive menu\n");
     printf("  dell-nv-210mhz-fix.exe diagnose [--report]   Read-only check (--report prints anonymized Markdown)\n");
@@ -2490,10 +2556,10 @@ int wmain(int argc, wchar_t **argv) {
     }
 
     for (;;) {
-        printf("\n=== NVIDIA RTX Mobile 210 MHz Fix v2.3.0 (%s) ===\n",
+        printf("\n=== NVIDIA RTX Mobile 210 MHz Fix v2.3.1-tu117-test (%s) ===\n",
                is_running_as_admin() ? "Administrator" : "Standard User");
         printf("1. Diagnose GPU & VBIOS Topology (Read-Only)\n");
-        printf("2. Apply 210 MHz Fix (v2.3.0 Live Telemetry + Auto-Rollback)\n");
+        printf("2. Apply 210 MHz Fix (v2.3.1-tu117-test Live Telemetry + Auto-Rollback)\n");
         printf("3. Disable Fix & Restore Stock VBIOS\n");
         printf("4. Enable 87 C Thermal Watchdog\n");
         printf("5. Disable Thermal Watchdog\n");
@@ -2519,7 +2585,7 @@ int wmain(int argc, wchar_t **argv) {
                 if (!pre.nvapi_ok || !pre.is_supported_mobile || !pre.vbios_parsed || pre.analysis.already_patched) {
                     printf("\n[ERROR] Cannot apply on this system (%s).\n",
                            !pre.nvapi_ok ? "no NVIDIA GPU via NVAPI" :
-                           !pre.is_supported_mobile ? "unsupported GPU (requires RTX 40 / 30 / 20 / GTX 1660 Ti Mobile)" :
+                           !pre.is_supported_mobile ? "unsupported GPU (requires RTX 40 / 30 / 20 / GTX 1650-1660 Ti Mobile)" :
                            pre.analysis.already_patched ? "fix already active" :
                            pre.analysis_err);
                     free_live_context(&pre);
