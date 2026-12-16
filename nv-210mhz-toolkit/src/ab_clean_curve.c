@@ -7,7 +7,7 @@
  * negative-delta bug that traps GPUs at 800 mV).
  */
 
-#include "common_win32.h"
+#include "win32/common_win32.h"
 #include <math.h>
 #include <tlhelp32.h>
 
@@ -578,6 +578,10 @@ int wmain(int argc, wchar_t **argv) {
             else if (_wcsicmp(argv[i], L"--mhz") == 0 && i + 1 < argc) mhz = (float)_wtof(argv[++i]);
             else if (_wcsicmp(argv[i], L"--mem-mhz") == 0 && i + 1 < argc) mem = _wtoi(argv[++i]);
             else if (_wcsicmp(argv[i], L"--thermal-comp") == 0 && i + 1 < argc) tcomp = (float)_wtof(argv[++i]);
+        }
+        if (_wcsicmp(argv[1], L"--help") == 0 || _wcsicmp(argv[1], L"-h") == 0 || _wcsicmp(argv[1], L"help") == 0) {
+            print_usage();
+            return 0;
         }
         if (_wcsicmp(argv[1], L"inspect") == 0) return cmd_inspect(pdir);
         if (_wcsicmp(argv[1], L"build") == 0) return cmd_build(pdir, slot, mv, mhz, tcomp, mem);

@@ -1,0 +1,69 @@
+#ifndef NV_CORE_GPU_IDS_H
+#define NV_CORE_GPU_IDS_H
+
+#include <stdint.h>
+
+#define TARGET_VENDOR_NVIDIA 0x10DEu
+#define AMPERE_DEV_MIN       0x2410u
+#define AMPERE_DEV_MAX       0x25FFu
+#define MAX_REG_VBIOS_SIZE   0x80000u  /* 512 KiB hard driver/GSP registry buffer cap (Turing/Ampere/Ada) */
+#define NVAPI_VBIOS_MAX_BUF  0xFA000u  /* Max buffer size accepted by NvAPI_GPU_GetVBIOSImage */
+
+typedef enum {
+    GPU_FAMILY_UNKNOWN = 0,
+    GPU_FAMILY_TURING_MOBILE,
+    GPU_FAMILY_AMPERE_MOBILE,
+    GPU_FAMILY_ADA_MOBILE
+} gpu_family_t;
+
+static inline int is_ampere_mobile_did(uint16_t did) {
+    return (did >= AMPERE_DEV_MIN && did <= AMPERE_DEV_MAX);
+}
+
+static inline int is_turing_mobile_did(uint16_t did) {
+    /* Verified Turing Mobile families:
+     *   TU104/TU106: RTX 2060/2070/2080/Super Mobile
+     *   TU116M/BM:   GTX 1660 Ti Mobile (0x2191, 0x21D1) & GTX 1650 Ti Mobile (0x2192)
+     *   TU117M/BM:   GTX 1650 / 1650 Max-Q / 1650 Ti / Refresh Mobile (excludes MX450/MX550) */
+    switch (did) {
+        case 0x1F91u: case 0x1F92u: case 0x1F94u: case 0x1F95u:
+        case 0x1F96u: case 0x1F99u: case 0x1F9Du:
+        case 0x1FD9u: case 0x1FDDu:
+        case 0x2191u: case 0x2192u: case 0x21D1u:
+            return 1;
+        default:
+            return ((did >= 0x1E90u && did <= 0x1EF7u) ||
+                    (did >= 0x1F10u && did <= 0x1F55u));
+    }
+}
+
+static inline int is_ada_mobile_did(uint16_t did) {
+    /* Ada Lovelace Mobile (AD10x: RTX 4050/4060/4070/4080/4090 Laptop GPU) */
+    switch (did) {
+        case 0x2717u: case 0x2757u: case 0x27A0u: case 0x27E0u:
+        case 0x2820u: case 0x2860u: case 0x28A0u: case 0x28A1u:
+        case 0x28E0u: case 0x28E1u:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+static inline gpu_family_t classify_mobile_gpu_did(uint16_t vid, uint16_t did) {
+    if (vid != TARGET_VENDOR_NVIDIA) return GPU_FAMILY_UNKNOWN;
+    if (is_ampere_mobile_did(did)) return GPU_FAMILY_AMPERE_MOBILE;
+    if (is_turing_mobile_did(did)) return GPU_FAMILY_TURING_MOBILE;
+    if (is_ada_mobile_did(did))    return GPU_FAMILY_ADA_MOBILE;
+    return GPU_FAMILY_UNKNOWN;
+}
+
+static inline const char *gpu_family_name(gpu_family_t fam) {
+    switch (fam) {
+        case GPU_FAMILY_TURING_MOBILE: return "Turing Mobile (TU10x/TU116/TU117)";
+        case GPU_FAMILY_AMPERE_MOBILE: return "Ampere Mobile (GA10x)";
+        case GPU_FAMILY_ADA_MOBILE:    return "Ada Lovelace Mobile (AD10x)";
+        default:                       return "Unsupported";
+    }
+}
+
+#endif /* NV_CORE_GPU_IDS_H */
