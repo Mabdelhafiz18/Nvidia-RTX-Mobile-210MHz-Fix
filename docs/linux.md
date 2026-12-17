@@ -1,10 +1,13 @@
 # NVIDIA RTX Mobile 210 MHz Fix on Linux
 
-**Partial port of v2.2.0.** The Linux commands identify the GPU and report
-power anomalies. They cannot unlock the GPU. Neither Windows power-feedback
-modification preserves verified board-current protection. There is no supported,
-verified Linux image handoff and rollback here. Do not use the historical
-Windows scripts or the example ROMs on your laptop.
+**Native Linux port of v2.2.0 (diagnosis + opt-in offline payload builder).**
+The Linux binaries identify the GPU, report power anomalies, and can generate a
+verified `<= 512 KiB` offline VBIOS payload (`build-offline`) compatible with
+in-memory Linux GSP loaders such as
+[nvidia-linux-vbios-vix-loader](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader).
+Direct live `apply`, `rollback`, `check-reapply`, and watchdog commands remain
+disabled on Linux. Do not flash generated images to GPU SPI storage, and do not
+use the historical Windows scripts or example ROMs on your laptop.
 See [Phase 2](linux-phase-2-recovery.md) for the raw idle measurements,
 source-event tests and remaining hardware questions.
 
@@ -61,18 +64,57 @@ Stop if thermal or external brake events appear. See the
 [validation procedure and evidence](linux-port-analysis.md) before drawing
 conclusions. No automatic workload or service change is part of diagnosis.
 
-## Unsupported actions and recovery
+## Unsupported live actions and opt-in offline workflow
 
-Menu choices 2–6 and CLI override, rollback and guard commands refuse to run.
-`check-reapply` returns 1 because the active image cannot be verified. The
-Linux tool never arms a watchdog or modifies GPU state. There is no GPU backup
-to restore. A filesystem snapshot cannot restore the running firmware.
+Menu choices 2–6 and CLI live override (`apply`), `rollback`, `check-reapply`
+and guard commands refuse to run on Linux (exit `1`). The Linux tool never
+modifies GPU state, kernel modules, boot entries or system services. A Btrfs
+snapshot cannot restore running GPU firmware.
 
-`build-offline <input.bin> <output.bin>` validates a user-supplied regular file
-up to 64 MiB and reports its hash and topology. The output argument is retained
-for CLI compatibility and never opened. **Exit 1 is intentional**, including
-after successful input validation. An offline image cannot establish what is
-running on the GPU.
+### Generating a verified offline payload (`build-offline`)
+
+`build-offline [--static-6w] [--msvdd-weight <pct>] [--nvvdd-weight <pct>] <stock.bin> <patched.bin>`
+reads a user-supplied regular VBIOS file (up to 64 MiB; symlinks, FIFOs,
+devices, `/sys`, `/proc` and in-place overwrites are refused), applies the
+v2.2.0 `Live Silicon Telemetry` patch (or `--static-6w` fallback), strips the
+EFI GOP gap and duplicate Bank 1 to `<= 512 KiB`, verifies that the result has
+exactly one matching NVIDIA legacy PCIR image with a valid 8-bit checksum
+(matching `nvidia-linux-vbios-vix-loader`'s `payload.py` /
+`kgspVbiosOverrideFindLegacy` contract), and writes `<patched.bin>` atomically.
+
+```fish
+./build/dell-nv-210mhz-fix build-offline ./stock-vbios-backup.bin ./gpu0-patched.bin
+```
+
+> **Hardware safety warning:** Like the Windows toolkit, the generated image
+> attenuates `class-5` external current-sense feedback (`4096 -> 32`) and
+> estimates TGP from on-die silicon rails (`1.00×const + 1.25×MSVDD + 1.50×NVVDD`
+> on Ampere, or `1.00×const + 1.60×NVVDD` on Turing). It does **not** restore
+> original input-rail current sensing or replace component-level board repair.
+> **Never flash this file to the GPU's SPI chip.**
+
+### Loading in memory on Linux (`nvidia-open` 615.x / 620.x+)
+
+Stock Linux `nvidia-open` does not populate `vbiosOverrideArgs`, so in-memory
+loading requires an external patched-module loader such as
+[Panchovix/nvidia-linux-vbios-vix-loader](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader):
+
+1. Obtain your **own** stock VBIOS for the exact GPU (`10de:<did>`) and keep an
+   untouched backup copy. Never use another machine's ROM.
+2. Generate and verify `<patched.bin>` with `build-offline` above and confirm
+   `GSP/vix-loader check: PASS`.
+3. Follow `nvidia-linux-vbios-vix-loader`'s instructions to prepare, enroll,
+   build and enable a **separate GRUB boot entry** (leaving Fedora's standard
+   boot entry intact as an immediate rollback). On Fedora with Secure Boot
+   enabled, pass your enrolled `akmods` MOK signing key and certificate
+   (`--signing-key /etc/pki/akmods/private/private_key.priv --signing-certificate /etc/pki/akmods/certs/public_key.der`)
+   so Secure Boot and SELinux stay enabled. Note that RPM Fusion support in
+   `nvidia-linux-vbios-vix-loader` is upstream-labeled *Experimental*.
+4. Reboot into the new GRUB entry and verify with
+   `./build/dell-nv-210mhz-fix diagnose --report` that wattage is live and
+   plausible, clocks respond under ordinary GPU work, temperatures stay safe,
+   and check whether Linux AC and NVML power source agree. To roll back at any
+   time, select the normal Fedora entry in GRUB or run `nvbios system disable`.
 
 ## Afterburner companion
 
