@@ -136,8 +136,66 @@ static int unsupported(const char *action) {
     return 1;
 }
 
+static int write_output_atomic(const char *output, const struct stat *in_st,
+                               const uint8_t *buf, size_t len) {
+    if (!output || !*output || output[strlen(output) - 1] == '/') {
+        fputs("ERROR: Invalid output path.\n", stderr);
+        return 0;
+    }
+    struct stat out_st;
+    if (lstat(output, &out_st) == 0) {
+        if (!S_ISREG(out_st.st_mode)) {
+            fputs("ERROR: Output path exists and is not a regular file.\n", stderr);
+            return 0;
+        }
+        if (out_st.st_dev == in_st->st_dev && out_st.st_ino == in_st->st_ino) {
+            fputs("ERROR: Output path must differ from input file.\n", stderr);
+            return 0;
+        }
+    } else if (errno != ENOENT) {
+        fprintf(stderr, "ERROR: Cannot inspect output path: %s\n", strerror(errno));
+        return 0;
+    }
+
+    const char *slash = strrchr(output, '/');
+    size_t dir_len = slash ? (size_t)(slash - output + 1) : 0;
+    char tmp_path[4096];
+    if (dir_len + 32 >= sizeof(tmp_path)) {
+        fputs("ERROR: Output path too long.\n", stderr);
+        return 0;
+    }
+    snprintf(tmp_path, sizeof(tmp_path), "%.*s.dell-nv-210mhz-XXXXXX", (int)dir_len, output);
+    int tfd = mkostemp(tmp_path, O_CLOEXEC);
+    if (tfd < 0) {
+        fprintf(stderr, "ERROR: Cannot create temporary output file: %s\n", strerror(errno));
+        return 0;
+    }
+    size_t written = 0;
+    while (written < len) {
+        ssize_t n = write(tfd, buf + written, len - written);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) {
+            fprintf(stderr, "ERROR: Write failed: %s\n", n < 0 ? strerror(errno) : "short write");
+            close(tfd);
+            unlink(tmp_path);
+            return 0;
+        }
+        written += (size_t)n;
+    }
+    if (fchmod(tfd, 0644) != 0 || fsync(tfd) != 0 || close(tfd) != 0) {
+        fprintf(stderr, "ERROR: Finalizing output file failed: %s\n", strerror(errno));
+        unlink(tmp_path);
+        return 0;
+    }
+    if (rename(tmp_path, output) != 0) {
+        fprintf(stderr, "ERROR: Publishing output file failed: %s\n", strerror(errno));
+        unlink(tmp_path);
+        return 0;
+    }
+    return 1;
+}
+
 static int cmd_build_offline(const char *input, const char *output, int fixed, int ms, int nv) {
-    (void)output; (void)fixed; (void)ms; (void)nv;
     /* Pin the inode before opening for data. Never read a device or PCI ROM. */
     int pin = open(input, O_PATH | O_NOFOLLOW | O_CLOEXEC);
     struct stat st;
@@ -172,23 +230,57 @@ static int cmd_build_offline(const char *input, const char *output, int fixed, i
         return 1;
     }
 
-    vbios_analysis_t a;
-    char err[256], hash[65];
+    vbios_analysis_t a, verify_a;
+    char err[256], hash[65], out_hash[65];
+    uint8_t *patched = NULL;
+    size_t patched_len = 0, legacy_off = 0;
+    int used_live = 0;
+
     sha256_hex(data, n, hash);
-    int ok = analyze_vbios(data, n, &a, err, sizeof(err));
-    free(data);
-    if (!ok) {
-        fprintf(stderr, "Parse Failed        : %s\n", err);
+    if (!patch_and_relocate_vbios(data, n, !fixed, ms, nv,
+                                  &patched, &patched_len, &a, &used_live,
+                                  err, sizeof(err))) {
+        free(data);
+        fprintf(stderr, "ERROR: Offline VBIOS patch failed: %s\n", err);
         return 1;
     }
+    free(data);
+
+    if (!verify_gsp_override_payload(patched, patched_len, a.pci_vendor, a.pci_device,
+                                     &legacy_off, err, sizeof(err))) {
+        free(patched);
+        fprintf(stderr, "ERROR: Generated payload failed GSP/vix-loader check: %s\n", err);
+        return 1;
+    }
+    if (!analyze_vbios(patched, patched_len, &verify_a, err, sizeof(err)) ||
+        verify_a.already_patched != (used_live ? 2 : 1)) {
+        free(patched);
+        fprintf(stderr, "ERROR: Generated payload failed self-verification: %s\n",
+                verify_a.already_patched ? "mode mismatch" : err);
+        return 1;
+    }
+    if (!write_output_atomic(output, &st, patched, patched_len)) {
+        free(patched);
+        return 1;
+    }
+
+    sha256_hex(patched, patched_len, out_hash);
+    free(patched);
+
+    const char *mode_label = used_live == 2 ? "v2.1 Full Live Telemetry (Board + Chip + PWR_SRC)" :
+                             used_live == 1 ? "v2 Live NVVDD TGP" : "v1 Static-6W Fallback";
     printf("Input  : %zu bytes (SHA-256: %s)\n", n, hash);
     printf("PCI Vendor:Device   : %04X:%04X (%s)\n", a.pci_vendor, a.pci_device,
            is_ampere_mobile_did(a.pci_device) ? "Ampere" :
            is_turing_mobile_did(a.pci_device) ? "Turing" : "unsupported");
     print_topology(&a);
     putchar('\n');
-    printf("Offline pattern     : %s\n", a.already_patched ? "modified" : "no known patch detected");
-    return unsupported("build-offline image generation");
+    printf("Output : %s (%zu bytes, SHA-256: %s)\n", output, patched_len, out_hash);
+    printf("Mode   : %s\n", mode_label);
+    printf("GSP/vix-loader check: PASS (1 legacy image at 0x%zx, <= 512 KiB, checksum OK)\n", legacy_off);
+    puts("WARNING: This offline image attenuates class-5 current-sense feedback and estimates TGP from silicon rails.");
+    puts("Do NOT flash it to GPU SPI storage. Load in memory only via nvidia-linux-vbios-vix-loader with a separate GRUB fallback entry.");
+    return 0;
 }
 
 static int cmd_apply(int dell, int turing, int fixed, int ms, int nv) {
@@ -211,8 +303,9 @@ static void print_usage(void) {
     puts("  dell-nv-210mhz-fix enable-guard");
     puts("  dell-nv-210mhz-fix disable-guard");
     puts("  dell-nv-210mhz-fix build-offline [--static-6w] [--msvdd-weight <pct>] [--nvvdd-weight <pct>] <in.bin> <out.bin>");
-    puts("\nLinux: diagnosis only. Override, recovery and guard unsupported.");
-    puts("build-offline validates the input only and returns 1 without creating output.");
+    puts("\nLinux: read-only diagnosis + opt-in offline payload generation (build-offline).");
+    puts("Direct live apply, rollback, check-reapply and guard remain unsupported on Linux;");
+    puts("load verified build-offline payloads in memory via nvidia-linux-vbios-vix-loader.");
 }
 
 #include "cli.h"

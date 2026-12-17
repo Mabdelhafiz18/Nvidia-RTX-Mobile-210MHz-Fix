@@ -3,7 +3,12 @@
 
 #include "hardware.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#ifndef MAX_REG_VBIOS_SIZE
+#define MAX_REG_VBIOS_SIZE   0x80000u  /* 512 KiB driver/GSP override ceiling */
+#endif
 
 static uint16_t rd_u16(const uint8_t *p) {
     uint16_t v;
@@ -19,6 +24,12 @@ static int32_t rd_i32(const uint8_t *p) {
     int32_t v;
     memcpy(&v, p, 4);
     return v;
+}
+static inline void wr_u32(uint8_t *p, uint32_t v) {
+    memcpy(p, &v, 4);
+}
+static inline void wr_i32(uint8_t *p, int32_t v) {
+    memcpy(p, &v, 4);
 }
 /* ---------------- Dynamic Ampere VBIOS Analyzer ---------------- */
 
@@ -474,13 +485,9 @@ static int analyze_vbios(const uint8_t *rom, size_t rom_len, vbios_analysis_t *o
 }
 
 static inline void print_topology(const vbios_analysis_t *a) {
-#ifdef _WIN32
     const char *full = " -> v2.1 Full Live Telemetry READY";
     const char *live = " -> v2 Live TGP READY";
     const char *fallback = " (v1 static-6w fallback)";
-#else
-    const char *full = "", *live = "", *fallback = "";
-#endif
     printf("Legacy ROM          : base=0x%zx len=%zu bytes\n", a->legacy_base, a->legacy_len);
     printf("EFI GOP Gap         : %zu bytes\n", a->efi_gap);
     printf("Power Budget / Topo : 0x%zx / 0x%zx (TGP row=%u -> ch=%u, %.0f/%.0f/%.0f W)\n",
@@ -519,6 +526,261 @@ static inline void print_topology(const vbios_analysis_t *a) {
     }
     printf("\nC12 Rewire Match    : %s", a->has_c12_rewire ? "YES" : "No");
     if (a->has_c12_rewire) printf(" (ch[%u] using sense ch[%u])", a->c12_idx, a->c12_mem_sense);
+}
+
+/* Verify that a generated payload satisfies the patched Linux GSP override loader
+ * contract (single NVIDIA legacy PCIR image matching expected PCI ID, valid 8-bit
+ * checksum, and <= 512 KiB from the legacy image to EOF). */
+static inline int verify_gsp_override_payload(
+    const uint8_t *data, size_t size,
+    uint16_t expected_vid, uint16_t expected_did,
+    size_t *out_legacy_offset,
+    char *err, size_t err_sz
+) {
+    if (out_legacy_offset) *out_legacy_offset = 0;
+    if (!data || size < 0x200u || size > MAX_REG_VBIOS_SIZE) {
+        snprintf(err, err_sz, "Payload size %zu bytes outside 512 B..%u B GSP limit",
+                 size, MAX_REG_VBIOS_SIZE);
+        return 0;
+    }
+    size_t found = 0, selected = 0;
+    for (size_t off = 0; off + 0x200u <= size; off += 0x200u) {
+        if (data[off] != 0x55u || data[off + 1] != 0xAAu) continue;
+        uint16_t rel = rd_u16(data + off + 0x18u);
+        if (rel > size - off - 0x18u) continue;
+        size_t pcir = off + rel;
+        if (memcmp(data + pcir, "PCIR", 4) != 0 || data[pcir + 0x14u] != 0x00u) continue;
+        uint16_t vid = rd_u16(data + pcir + 4u);
+        uint16_t did = rd_u16(data + pcir + 6u);
+        size_t img_len = (size_t)rd_u16(data + pcir + 0x10u) * 512u;
+        if (vid != expected_vid || did != expected_did) {
+            snprintf(err, err_sz, "Legacy image PCI ID %04X:%04X does not match %04X:%04X",
+                     vid, did, expected_vid, expected_did);
+            return 0;
+        }
+        if (img_len == 0 || img_len > size - off || rel > img_len || img_len - rel < 0x18u) {
+            snprintf(err, err_sz, "Invalid legacy image length at 0x%zx", off);
+            return 0;
+        }
+        uint32_t sum = 0;
+        for (size_t j = 0; j < img_len; ++j) sum += data[off + j];
+        if ((sum & 0xFFu) != 0u) {
+            snprintf(err, err_sz, "Legacy image checksum failed at 0x%zx", off);
+            return 0;
+        }
+        selected = off;
+        if (++found > 1u) {
+            snprintf(err, err_sz, "Payload contains multiple legacy PCI images (expected exactly 1)");
+            return 0;
+        }
+    }
+    if (found != 1u) {
+        snprintf(err, err_sz, "Payload contains no valid legacy PCI image");
+        return 0;
+    }
+    if (size - selected > MAX_REG_VBIOS_SIZE) {
+        snprintf(err, err_sz, "GSP payload %zu bytes exceeds 512 KiB limit", size - selected);
+        return 0;
+    }
+    if (out_legacy_offset) *out_legacy_offset = selected;
+    return 1;
+}
+
+static inline int patch_and_relocate_vbios(
+    const uint8_t *src, size_t src_len,
+    int prefer_live_tgp,
+    int msvdd_pct,
+    int nvvdd_pct,
+    uint8_t **out_buf, size_t *out_len,
+    vbios_analysis_t *out_info,
+    int *out_used_live_tgp,
+    char *err, size_t err_sz
+) {
+    *out_buf = NULL;
+    *out_len = 0;
+    if (out_used_live_tgp) *out_used_live_tgp = 0;
+    if (msvdd_pct <= 0) msvdd_pct = 125;
+    if (nvvdd_pct <= 0) nvvdd_pct = 150;
+
+    if (!analyze_vbios(src, src_len, out_info, err, err_sz)) return 0;
+    if (out_info->already_patched) {
+        snprintf(err, err_sz, "Input VBIOS already appears patched (%s)",
+                 out_info->already_patched == 2 ? "v2 live-NVVDD TGP" : "v1 static-6W");
+        return 0;
+    }
+
+    uint8_t *work = (uint8_t *)malloc(src_len);
+    if (!work) { snprintf(err, err_sz, "Out of memory"); return 0; }
+    memcpy(work, src, src_len);
+
+    uint8_t t_hs   = work[out_info->topo_offset + 1];
+    uint8_t ch_sz  = work[out_info->topo_offset + 2];
+    uint8_t ch_cnt = work[out_info->topo_offset + 3];
+    uint8_t rel_sz = work[out_info->topo_offset + 4];
+    size_t ch_base  = out_info->topo_offset + t_hs;
+    size_t rel_base = ch_base + (size_t)ch_sz * ch_cnt;
+
+    /* 1. Rewire C0 (TGP sum channel): v2 live silicon sensors (1.00*const + 1.25*MSVDD + 1.50*NVVDD)
+     *    or v1 fallback (const_channel only). Never touches shared rel[1..2] when writing free slots. */
+    uint8_t *c0 = work + ch_base + (size_t)out_info->tgp_channel * ch_sz;
+    int used_live = 0;
+    int used_chip_live = 0;
+    int skip_c12_rewire = 0;
+    if (prefer_live_tgp && out_info->has_live_nvvdd && out_info->free_rel_start >= 0) {
+        int s = out_info->free_rel_start;
+        int c0_need = out_info->has_msvdd ? 3 : 2;
+        uint8_t *r0 = work + rel_base + (size_t)s * rel_sz;
+        memset(r0, 0, rel_sz);
+        r0[0] = 1; r0[1] = out_info->const_channel; wr_i32(r0 + 2, 4096);
+
+        if (out_info->has_msvdd) {
+            int32_t w_ms = (int32_t)((msvdd_pct * 4096 + 50) / 100);
+            int32_t w_nv = (int32_t)((nvvdd_pct * 4096 + 50) / 100);
+            uint8_t *r1 = work + rel_base + (size_t)(s + 1) * rel_sz;
+            uint8_t *r2 = work + rel_base + (size_t)(s + 2) * rel_sz;
+            memset(r1, 0, rel_sz);
+            memset(r2, 0, rel_sz);
+            r1[0] = 1; r1[1] = out_info->msvdd_ch; wr_i32(r1 + 2, w_ms); /* default 1.25x MSVDD */
+            r2[0] = 1; r2[1] = out_info->nvvdd_ch; wr_i32(r2 + 2, w_nv); /* default 1.50x NVVDD */
+            c0[14] = (uint8_t)s;
+            c0[15] = (uint8_t)(s + 2);
+        } else {
+            int32_t w_nv_only = (nvvdd_pct == 150) ? 6554 : (int32_t)((nvvdd_pct * 4096 + 50) / 100);
+            uint8_t *r1 = work + rel_base + (size_t)(s + 1) * rel_sz;
+            memset(r1, 0, rel_sz);
+            r1[0] = 1; r1[1] = out_info->nvvdd_ch; wr_i32(r1 + 2, w_nv_only); /* default 1.60x NVVDD */
+            c0[14] = (uint8_t)s;
+            c0[15] = (uint8_t)(s + 1);
+        }
+
+        if (out_info->has_chip_live_slots && out_info->chip_channel_count > 0) {
+            int cs = s + c0_need;
+            uint8_t chip_first = (uint8_t)cs;
+            uint8_t chip_last  = (uint8_t)cs;
+            if (out_info->has_msvdd) {
+                uint8_t *cr0 = work + rel_base + (size_t)cs * rel_sz;
+                uint8_t *cr1 = work + rel_base + (size_t)(cs + 1) * rel_sz;
+                memset(cr0, 0, rel_sz);
+                memset(cr1, 0, rel_sz);
+                cr0[0] = 1; cr0[1] = out_info->msvdd_ch; wr_i32(cr0 + 2, 4096); /* 1.00x MSVDD */
+                cr1[0] = 1; cr1[1] = out_info->nvvdd_ch; wr_i32(cr1 + 2, 4096); /* 1.00x NVVDD */
+                chip_last = (uint8_t)(cs + 1);
+            } else {
+                uint8_t *cr0 = work + rel_base + (size_t)cs * rel_sz;
+                memset(cr0, 0, rel_sz);
+                cr0[0] = 1; cr0[1] = out_info->nvvdd_ch; wr_i32(cr0 + 2, 4096); /* 1.00x NVVDD */
+            }
+            for (size_t i = 0; i < out_info->chip_channel_count; ++i) {
+                uint8_t *cc = work + ch_base + (size_t)out_info->chip_channels[i] * ch_sz;
+                cc[14] = chip_first;
+                cc[15] = chip_last;
+                if (out_info->has_c12_rewire && out_info->chip_channels[i] == out_info->c12_sub_ch) {
+                    skip_c12_rewire = 1; /* Leave C12 = ch[0] - ch[11] live for PWR_SRC */
+                }
+            }
+            used_chip_live = 1;
+        }
+        used_live = 1;
+        if (out_used_live_tgp) *out_used_live_tgp = used_chip_live ? 2 : 1;
+    } else {
+        uint8_t const_rel = 0;
+        int found_const_rel = 0;
+        for (uint8_t r = c0[14]; r <= c0[15]; ++r) {
+            const uint8_t *rel = work + rel_base + (size_t)r * rel_sz;
+            if (rel[0] == 1 && rel[1] == out_info->const_channel) {
+                const_rel = r;
+                found_const_rel = 1;
+                break;
+            }
+        }
+        if (!found_const_rel) {
+            free(work);
+            snprintf(err, err_sz, "Constant channel relation vanished");
+            return 0;
+        }
+        c0[14] = const_rel;
+        c0[15] = const_rel;
+    }
+    (void)used_live;
+
+    /* 2. Rewire derived C12 if present and not kept live by v2.1: C12 = mem_sense + const_channel */
+    if (out_info->has_c12_rewire && !skip_c12_rewire) {
+        uint8_t *c12 = work + ch_base + (size_t)out_info->c12_idx * ch_sz;
+        uint8_t *r0  = work + rel_base + (size_t)c12[14] * rel_sz;
+        uint8_t *r1  = work + rel_base + (size_t)c12[15] * rel_sz;
+        r0[1] = out_info->c12_mem_sense;
+        r1[1] = out_info->const_channel;
+        wr_i32(r1 + 2, 4096);
+    }
+
+    /* 3. Scale curr_corr_slope (+6 dword) from 4096 -> 32 (1/128) on discovered class-5 sense channels */
+    for (size_t i = 0; i < out_info->sense_channel_count; ++i) {
+        uint8_t *tc = work + ch_base + (size_t)out_info->sense_channels[i] * ch_sz;
+        uint32_t slope = rd_u32(tc + 6);
+        if (slope != 4096u) {
+            free(work);
+            snprintf(err, err_sz, "Unexpected curr_corr_slope=%u on class-5 channel %u (expected 4096)",
+                     slope, out_info->sense_channels[i]);
+            return 0;
+        }
+        wr_u32(tc + 6, 32u);
+    }
+
+    /* 4. Repair tail 8-bit checksum byte at eff_len - 1 by subtracting exact edit delta */
+    size_t eff_len = (out_info->bank_end > 0 && out_info->bank_end <= src_len) ? out_info->bank_end : src_len;
+
+    /* On raw SPI flash dumps (legacy_base > 0), stop before any >= 64 KiB solid 0xFF erased-flash gap after power tables */
+    if (out_info->legacy_base > 0) {
+        size_t min_end = out_info->topo_offset > out_info->budget_offset ? out_info->topo_offset : out_info->budget_offset;
+        min_end = (min_end + 0x1000u + 511u) & ~(size_t)511u;
+        size_t run = 0, run_start = 0;
+        for (size_t pos = min_end; pos + 512u <= eff_len; pos += 512u) {
+            int all_ff = 1;
+            for (size_t k = 0; k < 512u; ++k) {
+                if (work[pos + k] != 0xFFu) { all_ff = 0; break; }
+            }
+            if (all_ff) {
+                if (run == 0) run_start = pos;
+                run += 512u;
+                if (run >= 0x10000u) { eff_len = run_start; break; }
+            } else {
+                run = 0;
+            }
+        }
+    }
+
+    int32_t delta_sum = 0;
+    for (size_t k = 0; k < eff_len - 1; ++k) {
+        delta_sum += (int32_t)work[k] - (int32_t)src[k];
+    }
+    work[eff_len - 1] = (uint8_t)(((int32_t)src[eff_len - 1] - delta_sum) & 0xFF);
+
+    /* 5. Strip any pre-legacy prefix, excise intervening EFI GOP gap, and trim duplicate Bank 1 if dual-bank */
+    size_t after_legacy = out_info->legacy_base + out_info->legacy_len;
+    size_t tail_start   = after_legacy + out_info->efi_gap;
+    if (eff_len < tail_start) {
+        free(work);
+        snprintf(err, err_sz, "Truncated legacy or EFI image");
+        return 0;
+    }
+    size_t tail_len     = eff_len - tail_start;
+    size_t final_len    = out_info->legacy_len + tail_len;
+    if (final_len > MAX_REG_VBIOS_SIZE) {
+        free(work);
+        snprintf(err, err_sz, "Relocated VBIOS (%zu bytes) exceeds 512 KiB (%u) limit",
+                 final_len, MAX_REG_VBIOS_SIZE);
+        return 0;
+    }
+
+    uint8_t *rel = (uint8_t *)malloc(final_len);
+    if (!rel) { free(work); snprintf(err, err_sz, "Out of memory"); return 0; }
+    memcpy(rel, work + out_info->legacy_base, out_info->legacy_len);
+    memcpy(rel + out_info->legacy_len, work + tail_start, tail_len);
+    free(work);
+
+    *out_buf = rel;
+    *out_len = final_len;
+    return 1;
 }
 
 #endif

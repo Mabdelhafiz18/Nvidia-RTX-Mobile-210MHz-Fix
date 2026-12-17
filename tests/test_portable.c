@@ -63,6 +63,66 @@ int main(void) {
         data[pos] ^= 0xff;
     }
     assert(parse(data, n, &a));
+
+    /* Verify exact byte-for-byte parity with upstream Windows build.ps1 golden hashes. */
+    uint8_t *out = NULL;
+    size_t out_len = 0, legacy_off = 99;
+    int used_live = 0;
+    char err[256] = "";
+    assert(patch_and_relocate_vbios(data, n, 1, 125, 150, &out, &out_len, &a, &used_live, err, sizeof(err)));
+    assert(out && out_len == 516608 && used_live == 2);
+    sha256_hex(out, out_len, hash);
+    assert(!strcmp(hash, "E9D259D4A047649CDE378DAB26723959CCFF398660406159B31BCEABEB7B6D9F"));
+    assert(verify_gsp_override_payload(out, out_len, 0x10de, 0x2520, &legacy_off, err, sizeof(err)));
+    assert(legacy_off == 0);
+    assert(!verify_gsp_override_payload(out, out_len, 0x10de, 0x2560, &legacy_off, err, sizeof(err)));
+    assert(parse(out, out_len, &a) && a.already_patched == 2);
+    /* Already-patched input must be refused. */
+    uint8_t *again = NULL;
+    size_t again_len = 0;
+    assert(!patch_and_relocate_vbios(out, out_len, 1, 125, 150, &again, &again_len, &a, &used_live, err, sizeof(err)));
+    assert(again == NULL && again_len == 0);
+    /* Corrupted checksum in patched payload must fail GSP check. */
+    out[201] ^= 1;
+    assert(!verify_gsp_override_payload(out, out_len, 0x10de, 0x2520, &legacy_off, err, sizeof(err)));
+    out[201] ^= 1;
+    free(out);
+    out = NULL;
+
+    /* Static-6W fallback matches upstream v1 golden hash byte-for-byte. */
+    assert(patch_and_relocate_vbios(data, n, 0, 125, 150, &out, &out_len, &a, &used_live, err, sizeof(err)));
+    assert(out && out_len == 516608 && used_live == 0);
+    sha256_hex(out, out_len, hash);
+    assert(!strcmp(hash, "8BCEBB313011F95CF879751BF11685E58495CE02C2A7D3F946CD60B5C4754153"));
+    assert(verify_gsp_override_payload(out, out_len, 0x10de, 0x2520, &legacy_off, err, sizeof(err)));
+    assert(parse(out, out_len, &a) && a.already_patched == 1);
+    free(out);
+    out = NULL;
+
+    /* Custom weights produce a distinct valid payload. */
+    assert(patch_and_relocate_vbios(data, n, 1, 100, 140, &out, &out_len, &a, &used_live, err, sizeof(err)));
+    assert(out && out_len == 516608 && used_live == 2);
+    sha256_hex(out, out_len, hash);
+    assert(strcmp(hash, "E9D259D4A047649CDE378DAB26723959CCFF398660406159B31BCEABEB7B6D9F") != 0);
+    assert(verify_gsp_override_payload(out, out_len, 0x10de, 0x2520, &legacy_off, err, sizeof(err)));
+    assert(parse(out, out_len, &a) && a.already_patched == 2);
+    free(out);
+    out = NULL;
+
+    /* Dual-bank input trims Bank 1 and matches the exact single-bank v2 golden hash. */
+    memcpy(data + n, data, n);
+    assert(patch_and_relocate_vbios(data, 2 * n, 1, 125, 150, &out, &out_len, &a, &used_live, err, sizeof(err)));
+    assert(out && out_len == 516608 && a.dual_bank);
+    sha256_hex(out, out_len, hash);
+    assert(!strcmp(hash, "E9D259D4A047649CDE378DAB26723959CCFF398660406159B31BCEABEB7B6D9F"));
+    free(out);
+    out = NULL;
+
+    /* Unstripped / oversized / truncated payloads must fail GSP check. */
+    assert(!verify_gsp_override_payload(data, n, 0x10de, 0x2520, &legacy_off, err, sizeof(err)));
+    assert(!verify_gsp_override_payload(data, 0x100, 0x10de, 0x2520, &legacy_off, err, sizeof(err)));
+    assert(!verify_gsp_override_payload(NULL, 0, 0x10de, 0x2520, &legacy_off, err, sizeof(err)));
+
     free(data);
-    puts("PASS: SHA-256, PCI families, upstream readback, dual banks, corruption and 2400 mutations");
+    puts("PASS: SHA-256, PCI families, upstream readback, dual banks, patching, GSP verify, corruption and 2400 mutations");
 }
