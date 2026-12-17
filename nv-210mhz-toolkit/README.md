@@ -2,7 +2,7 @@
 
 > **[Download Latest Release (`v3.0.0` `.zip` + `SHA256SUMS.txt`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)** • Sibling fix: **[Dell G15 5510 CPU Undervolt Unlock](https://github.com/SimphiweGithub/Dell-G15-5510-CPU-Undervolt-Unlock)**
 
-Standalone Windows executables and modular C11 source tools (`src/core/` + `src/win32/`) for **NVIDIA laptop GPUs** (Dell, Alienware, ASUS, MSI, HP, Lenovo, Tongfang/Avell, Clevo, etc.) stuck at **`210 MHz` / `300 MHz` (`SW Power Cap: Active`)** on modern NVIDIA drivers due to frozen implausible board-power telemetry (e.g., `~752.67 W`, `624 W`, `~590 W`, or `~169 W` at idle).
+Standalone Windows executables and modular C11 source tools (`src/core/` + `src/win32/`) for **NVIDIA laptop GPUs** (Dell, Alienware, ASUS, MSI, HP, Lenovo, Tongfang/Avell/Monster, Clevo, etc.) stuck at **`210 MHz` / `300 MHz` (`SW Power Cap: Active`)** on modern NVIDIA drivers due to frozen implausible board-power telemetry (e.g., `~752.67 W`, `624 W`, `~590 W`, or `~169 W` at idle).
 
 ## Tools Included
 
@@ -13,12 +13,12 @@ Standalone Windows executables and modular C11 source tools (`src/core/` + `src/
 
 ## Supported Hardware
 
-- **Platform:** **Universal** — works on any Windows laptop OEM (Dell/Alienware, ASUS, MSI, HP, Lenovo, Tongfang/Avell, Clevo) whose live VBIOS passes `diagnose`'s strict power-topology & dry-run preflight checks. *(Legacy `--allow-non-dell`, `--allow-turing`, and `--allow-experimental-ada` flags are kept as silent no-op aliases.)*
+- **Platform:** **Universal** — works on any Windows laptop OEM (Dell/Alienware, ASUS, MSI, HP, Lenovo, Tongfang/Avell/Monster, Clevo) whose live VBIOS passes `diagnose`'s strict power-topology & dry-run preflight checks. *(Legacy `--allow-non-dell`, `--allow-turing`, and `--allow-experimental-ada` flags are kept as silent no-op aliases.)*
 - **GPU (`v3.0.0`):**
   - **Ada Mobile (`AD10x`, RTX 4050 / 4060 / 4070 / 4080 / 4090 Laptop GPU):** universal `<= 512 KiB` relocation into the unused `FWSEC_DBG` (`0x45`) slot (`FWSEC_PROD` `0x85` untouched) + `--reboot-apply` / `confirm` for `616.x+` drivers
   - **Ampere Mobile (`GA10x`, `0x2410–0x25FF`):** RTX 3050 / 3050 Ti / 3060 / 3070 / 3070 Ti / 3080 / 3080 Ti Laptop GPU
   - **Turing Mobile (`TU10x` / `TU116` / `TU117`):** RTX 2060 / 2070 / 2080 (incl. Super) & GTX 1650 / 1650 Max-Q / 1650 Ti / 1660 Ti Mobile (`282–430 KiB` relocated `v2 Live NVVDD TGP`, dual-bank SPI `.rom` dumps & trailing `NBSI` `0x70` images supported)
-- **OS / Driver:** Windows 10/11 x64, NVIDIA R510+ through R621+ drivers (verified on `576.80`, `610.62`, `621.24`, and `621.47`)
+- **OS / Driver:** Windows 10/11 x64, NVIDIA R510+ through R621+ drivers (verified on `576.80`, `610.62`, `610.74`, `621.24`, and `621.47`)
 
 ### Confirmed Working Systems
 
@@ -27,6 +27,7 @@ Standalone Windows executables and modular C11 source tools (`src/core/` + `src/
 | **Avell STORM BS** *(Tongfang)* | RTX 4050 Laptop (`AD107`, `10DE:28A1`, Subsys `1D05:1243`) | `621.47` | `~590 W / 210 MHz` → **`2,370 MHz / 8,001 MHz`** (`8.66–14.12 W` live idle, `800 mV` curve, `--reboot-apply`) |
 | **Dell G15 5510** | RTX 3060 Laptop (`GA106`, `10DE:2520`, Subsys `1028:0A64`) | `610.62` | `752.7 W / 210 MHz` → **`1,800–1,852 MHz @ 850 mV`** (`1,993` Steel Nomad, `77 °C` peak) |
 | **Hansung TFG5577XG** | RTX 3070 Laptop (`GA104`, `10DE:249D`, Subsys `1D05:1113`) | `621.24` | `624 W / 210 MHz` → **`1,710 MHz @ 850 mV`** (`95%` load, `70.7 °C` GPU / `77.1 °C` hotspot) |
+| **Monster Tulpar T7 V21.8** *(Tongfang)* | RTX 3070 Laptop (`GA104`, `10DE:249D`, Subsys `1D05:1147`) | `621.47` | `752.67 W / 210 MHz` → **`1,620 MHz @ 800 mV`** (`7–17 W` idle, `36–55 W` in-game, `68 °C` GPU, `--reboot-apply`) |
 | **ASUS TUF Gaming F17 (`FX706HEB`)** | RTX 3050 Ti Laptop (`GA107`, `10DE:25A0`, Subsys `1043:142C`) | `576.80` | `752.7 W / 210–308 MHz` → **`1,800 MHz @ 850 mV`** (`~6.1 W` spoofed, full boost restored) |
 | **MSI GF63 Thin 11SC** | GTX 1650 Max-Q (`TU117M`, `10DE:1F9D`, Subsys `1462:132E`) | `610.74` | `168.7 W / 300 MHz` → **`1,350 MHz` in-game** (`2.6 W` idle, `11.7 W` @ 54% load, `40.8 °C`) |
 
