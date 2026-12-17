@@ -49,8 +49,13 @@ latest resume, followed by pending charge and a reported rate of zero.
 That makes sustained operation from battery alone an unlikely explanation
 for this session. The history has no synchronized NVIDIA samples during
 charging. The [Lenovo specification](https://psref.lenovo.com/syspool/Sys/PDF/Legion/Lenovo_Legion_5_Pro_16ACH6H/Lenovo_Legion_5_Pro_16ACH6H_Spec.html)
-lists 230 W and 300 W slim-tip adapters across configurations. ADP0 exposes
-no rating. The actual adapter and its recognition by the EC remain unknown.
+lists 230 W and 300 W slim-tip adapters across configurations. The owner
+confirmed the connected **Lenovo 300 W slim-tip**. ADP0 exposes no rating.
+The label cannot confirm adapter health, delivered wattage or EC recognition.
+The host exposed no USB-C port entries under `/sys/class/typec`.
+[Lenovo documents a secondary USB-C supply path](https://download.lenovo.com/pccbbs/pubs/legion_5pro_16ach6h/html_en/EN/usb_c_power_port.html)
+via a charger, dock or display. A second supply could keep the machine on
+external power when the main adapter is removed.
 
 ## Raw telemetry checks
 
@@ -182,6 +187,11 @@ and the actual notification order remain unverified.
   pattern makes a Linux display bug unlikely. The Linux observations provide
   no per-channel identities or proof of ADC saturation, a failed component,
   or which firmware stage generated the value.
+- A [different RTX 3060 Laptop report](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1584#issuecomment-7703733743)
+  on 620.85.02 describes 752.67 W only on the first read after a pause,
+  then about 15 W while the GPU remained capped. That argues against
+  treating the number alone as a specific hardware diagnosis. Here all 13
+  instantaneous samples and the separate follow-up stayed at 752,673 mW.
 - NVIDIA exposes shared [average and instantaneous fields in mW](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/common/sdk/nvidia/inc/class/cl00de.h#L270-L299)
   and [links shared memory to the GSP](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/nvidia/src/kernel/gpu/gpu_user_shared_data.c#L321-L340).
   These structures cannot prove which path this NVML build used. NVIDIA-SMI,
@@ -199,7 +209,8 @@ and the actual notification order remain unverified.
 | Candidate | Evidence and decision |
 | --- | --- |
 | Stale source after resume | Reproduced a possible cause in software. Test actual AC notifications and NVIDIA's response together before considering changes. A correct source alone would leave the wattage question open. |
-| Adapter or EC | Actual charging supports external power. The label, connector and correct rating for the specific machine still need confirmation. The lack of an undersized report cannot rule out a supply fault. No EC commands, battery mode or profile changes. |
+| Platform policy | A [ThinkPad report](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1584#issuecomment-7203672447) describes a varying power budget after profile switches. It does not demonstrate recovery of a frozen wattage signal. Keep this Legion on its original balanced profile. |
+| Adapter or EC | Charging supports external power and the confirmed adapter is listed for this model family. NVML did not report Undersized. A supply, cable or recognition fault remains possible. No EC commands, battery mode or profile changes. |
 | Dynamic Boost controller | [NVIDIA documents separate AC and DC requirements](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/dynamicboost.html). The [DC table request](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/nvidia/src/kernel/rmapi/client_resource.c#L3748-L3782) can fail independently. An unbound NPCF device does not imply an absent interface because [the driver uses its ACPI pathname](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/kernel-open/nvidia/nv-acpi.c#L785-L798). Host Dynamic Boost support is reported, but active policy is unverified. |
 | Restarting or disabling `nvidia-powerd` | [One report](https://github.com/CachyOS/CachyOS-Settings/issues/203) combines disabling the service with reboot or driver reload on a different 82JU/3070. [Another](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1344) has DC errors but reaches 1935 MHz with about 55 W measured draw. Our 55 W is a limit. A restart [helped a different AC policy issue](https://forums.developer.nvidia.com/t/rtx-4050-laptop-stuck-in-p3-low-power-cap-when-ac-is-plugged-in-during-gpu-load-restarting-nvidia-powerd-fixes-it/375678) and [failed on a frozen 588 W case](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1237). [Closing a client that updated TGP](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/nvidia/src/kernel/gpu/subdevice/subdevice.c#L139-L171) can unset the Dynamic Boost limit. No guarantee of restoring its prior state, so leave the service alone. |
 | Driver change | The [620.85.02 public diff](https://github.com/NVIDIA/open-gpu-kernel-modules/compare/620.73.04...620.85.02) leaves the reviewed notification, resume and forwarding logic unchanged. Closed components remain unknown. No update, driver reload or reset attempted. |
@@ -235,12 +246,13 @@ changes to the adapter, driver configuration, firmware or services.
 ### Next decision requires the owner
 
 Keep AC connected until the owner approves and a bounded capture is ready.
-First confirm the correct Lenovo adapter rating and connector, saved work,
+The 300 W slim-tip is confirmed. Check for any secondary supply, saved work,
 adequate charge, a healthy battery, stable idle and the same already-active
-device. Skip the test if any of these are uncertain. A source change can
-briefly affect display brightness, charging and performance. Reconnect the
-same supply if safe. Stop on any unexpected behavior, heat, brake or thermal
-event. No stress workload, suspend, reset or privilege is needed.
+device. Skip the test if a second supply is present or conditions are uncertain.
+A source change can briefly affect display brightness, charging and performance.
+Reconnect the same supply if safe. Stop on any unexpected behavior, heat,
+brake or thermal event. No stress workload, suspend, reset or privilege is
+needed.
 
 During **one** ordinary owner-operated AC → battery → AC cycle while awake,
 record at most 60 seconds. Use a common monotonic timeline for the two event
