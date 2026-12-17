@@ -1,0 +1,88 @@
+name: Build & Test Linux C11 Toolkit
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'Makefile'
+      - 'nv-210mhz-toolkit/**'
+      - 'tests/**'
+      - '.github/workflows/linux-ci.yml'
+  pull_request:
+    paths:
+      - 'Makefile'
+      - 'nv-210mhz-toolkit/**'
+      - 'tests/**'
+      - '.github/workflows/linux-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run Linux parity verification script
+        run: ./nv-210mhz-toolkit/build_linux.sh
+
+      - name: Sanitizer test suite (ASan + UBSan)
+        run: |
+          ASAN_OPTIONS=detect_leaks=0 \
+            make -B test BUILD=build/asan HARDEN= \
+            CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined"
+
+  package-portable-linux:
+    runs-on: ubuntu-22.04
+    needs: build-and-test-linux
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build portable Linux x86_64 binaries (glibc 2.35 baseline)
+        run: |
+          make -B all test-offline-parity \
+            HARDEN="-fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE" \
+            LDFLAGS="-pie -Wl,-z,relro,-z,now"
+          strip --strip-unneeded build/dell-nv-210mhz-fix build/ab-clean-curve
+          ldd build/dell-nv-210mhz-fix build/ab-clean-curve
+          echo "=== Required GLIBC symbol versions ==="
+          objdump -T build/dell-nv-210mhz-fix build/ab-clean-curve | grep -oE 'GLIBC_[0-9.]+' | sort -uV
+
+      - name: Package portable tarball and SHA-256 checksums
+        run: |
+          mkdir -p dist/rtx-mobile-210mhz-fix-linux-x86_64
+          cp build/dell-nv-210mhz-fix build/ab-clean-curve dist/rtx-mobile-210mhz-fix-linux-x86_64/
+          cp docs/linux.md docs/linux-feature-parity.md nv-210mhz-toolkit/LICENSE dist/rtx-mobile-210mhz-fix-linux-x86_64/
+          tar -C dist -czf dist/rtx-mobile-210mhz-fix-linux-x86_64.tar.gz rtx-mobile-210mhz-fix-linux-x86_64
+          (cd dist && sha256sum rtx-mobile-210mhz-fix-linux-x86_64.tar.gz > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtx-mobile-210mhz-fix-linux-x86_64
+          path: |
+            dist/rtx-mobile-210mhz-fix-linux-x86_64.tar.gz
+            dist/SHA256SUMS.txt
+
+      - name: Publish Linux tarball to GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist/rtx-mobile-210mhz-fix-linux-x86_64.tar.gz \
+              dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" \
+              dist/rtx-mobile-210mhz-fix-linux-x86_64.tar.gz \
+              dist/SHA256SUMS.txt \
+              --title "$TAG" \
+              --generate-notes
+          fi

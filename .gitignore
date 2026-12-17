@@ -10,3 +10,8 @@ dell-210mhz-toolkit/bin/backups/
 # Local captures can be large and may contain system-wide trace data.
 evidence/runs/*.etl
 **/__pycache__/
+/build/
+
+# Local internal agent/planning notes (never commit)
+.agents/
+docs/superpowers/

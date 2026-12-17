@@ -3,6 +3,7 @@
 [![Release v3.0.0](https://img.shields.io/github/v/release/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix?label=Download%20Release)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](LICENSE)
 [![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6.svg)](#quick-start)
+[![Platform: Linux x86_64](https://img.shields.io/badge/Platform-Linux%20x86__64-FCC624.svg)](#linux-support-x86_64)
 [![GPUs: RTX 40 / RTX 30 / RTX 20 / GTX 1650-1660 Ti](https://img.shields.io/badge/GPUs-RTX%2040%20%7C%20RTX%2030%20%7C%20RTX%2020%20%7C%20GTX%201650--1660%20Ti-76B900.svg)](#supported-gpus--safety)
 
 Fix for NVIDIA laptop GPUs stuck at **`210 MHz`** / **`300 MHz`** with impossible frozen wattage (**`752.7 W`**, **`624 W`**, **`~590 W`**, **`169 W`**, or `> 250 W` at idle) and **`SW Power Cap` / `PerfCap Reason: Pwr`** on modern drivers — restoring **live power telemetry, native TGP throttling, and full boost clocks** without flashing your GPU chip.
@@ -10,6 +11,7 @@ Fix for NVIDIA laptop GPUs stuck at **`210 MHz`** / **`300 MHz`** with impossibl
 > **[Download Standalone Toolkit (`v3.0.0` `.zip`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)** — no `git clone` required.
 >
 > - **New in `v3.0.0`:** Universal rewrite (`nv-210mhz-toolkit/` + `nv-210mhz-fix.exe`) — **zero OEM or architecture opt-in flags needed** across GTX 16 / RTX 20 / RTX 30 / RTX 40 Mobile, **Power Sensors Table (`0x20`) validation**, **in-memory dry-run preflight inside `diagnose`**, **`diagnose --dump-vbios`**, **`reapply`** after driver updates, auto-generated **`EMERGENCY-UNDO.cmd`**, TGP-scaled health check, per-image `PCIR`/`NPDS` checksum repair, and **GTX 1650 / 1650 Ti Mobile (`TU117`)** support.
+> - **Linux (`x86_64`, native C11 port):** See **[Linux Support](#linux-support-x86_64)** and **[Linux Guide](docs/linux.md)** — read-only NVML diagnosis, verified `build-offline` payloads, reversible in-memory `apply` / `rollback` via [`nvidia-linux-vbios-vix-loader`](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader) (`nvbios`, live-verified up to `130 W` on RTX 3060 Laptop with Secure Boot & SELinux enabled), and offline Afterburner profile tooling.
 > - **Dell G15 5510 CPU ThrottleStop locked after BIOS Recovery?** See the sibling **[Dell G15 5510 CPU Undervolt Unlock](https://github.com/SimphiweGithub/Dell-G15-5510-CPU-Undervolt-Unlock)** repo.
 
 ---
@@ -108,12 +110,60 @@ Full step-by-step guides: [Toolkit README](nv-210mhz-toolkit/README.md) • [Gui
 | **Monster Tulpar T7 V21.8** *(Tongfang, live)* | RTX 3070 (`GA104`, `10DE:249D`, Subsys `1D05:1147`) | `621.47` | `752.67 W / 210 MHz` → **`1,620 MHz @ 800 mV`** (`7–17 W` idle, `36–55 W` in-game, `68 °C` GPU, `--reboot-apply`) |
 | **ASUS TUF F17 (`FX706HEB`)** *(live)* | RTX 3050 Ti (`GA107`, `10DE:25A0`, Subsys `1043:142C`) | `576.80` | `752.7 W / 210–308 MHz` → **`1,800 MHz @ 850 mV`** |
 | **MSI GF63 Thin 11SC** *(live)* | GTX 1650 Max-Q (`TU117M`, `10DE:1F9D`, Subsys `1462:132E`) | `610.74` | `168.7 W / 300 MHz` → **`1,350 MHz` in-game** (`2.6 W` idle, `11.7 W` @ 54% load, `40.8 °C`) |
+| **Lenovo Legion 5 Pro (`82JQ`)** *(live, Linux)* | RTX 3060 (`GA106M`, `10DE:2560`, Subsys `17AA:3A80`) | `620.73.04` *(Fedora 45 `nvidia-open`)* | `752.7 W / 210 MHz` → **`1,747–1,875 MHz` @ full `130 W` TGP** (`56.2 °C`, `0 Xid`, Secure Boot & SELinux on) |
 | **Offline `build-offline` (`21/21`)** | Dell, ASUS, HP, MSI, Clevo (`1650`, `1660 Ti`, `2060–2080`, `3050–3080`, `4050–4090`) | — | All 21 reference Mobile VBIOS & dual-bank SPI `.rom` images verified `<= 512 KiB` |
 
 - **Live Turing verification:** Confirmed on **GTX 1650 Max-Q (`TU117M` `10DE:1F9D`, `610.74`)** by `@BellamineOussama` ([Issue #5](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/issues/5)).
 - **Live Ada verification:** Confirmed on **RTX 4050 Laptop (`621.47`)** by `@JoaoDalri` ([Issue #4](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/issues/4)); the same `FWSEC_DBG` (`0x45`) `<= 512 KiB` relocation layout was also independently confirmed on **RTX 4070 Laptop (`10DE:2820`)**.
 - **Live `v2.1+` wattage verification (`Dell G15 5510`, Driver `610.62`):** **`24.8 W`** idle (`13.1 W` Chip + `11.7 W` `PWR_SRC`) → **`62.7–72.1 W`** gaming (`850 mV`, `71 °C`) → **`125.9–130.6 W` (`140.15 W` peak)** stock Dynamic Boost modulation without dropping back to `210 MHz`.
 - **Related diagnosis (Issue #1):** **ASUS TUF F15 (`FX506HCB`, RTX 3050 `GA107`)** matched the identical `752.673 W` / `22.715 V` broken rail fault while retaining live `NVVDD` telemetry.
+
+---
+
+## Linux Support (`x86_64`)
+
+The native C11 port (`Makefile` + [`nv-210mhz-toolkit/build_linux.sh`](nv-210mhz-toolkit/build_linux.sh)) has zero third-party runtime dependencies — only standard `libc` and `libm` (`libnvidia-ml.so.1` is loaded dynamically via `dlopen`).
+
+### Compatibility Matrix
+
+| Scope | Supported Linux Distributions | Notes |
+| :--- | :--- | :--- |
+| **CLI tools (`diagnose`, `build-offline`, `ab-clean-curve`)** | **Any `x86_64` Linux (`glibc >= 2.35`)** *(Fedora, Ubuntu 22.04+, Debian 12+, Arch, CachyOS, Pop!_OS, Mint, Nobara, openSUSE, …)* | Standalone portable binaries built on `ubuntu-22.04` (`glibc 2.35`), or compile from source with `gcc` + `make`. |
+| **In-memory `apply` / `rollback` (via [`nvbios`](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader))** | **Fedora / Nobara** (`dnf5`/`dnf4`, `dracut`, `fedora-bls`) · **Ubuntu / Debian / Pop!_OS / Mint** (`apt`, `grub`/`systemd-boot`, `initramfs-tools`) · **Arch / CachyOS / EndeavourOS / Manjaro** (`pacman`, `grub`/`systemd-boot`/`uki`, `mkinitcpio`) | Live-verified up to full **`130 W` TGP** on Fedora 45 with **Secure Boot Enabled** and **SELinux Enforcing**, using a separate GRUB fallback entry (zero SPI flashing). |
+
+### Requirements Before Running on Linux
+
+- **For `diagnose`, `build-offline`, and `ab-clean-curve`:**
+  - Any `x86_64` Linux distribution (`glibc >= 2.35`) + installed NVIDIA driver (`libnvidia-ml.so.1` for live telemetry). No root, no CUDA SDK, no X11 required.
+- **Additional requirements for live in-memory `apply` / `rollback`:**
+  1. **NVIDIA Open Kernel Module (`nvidia-open`, `615.x` / `620.x+`)** — the closed-source proprietary module cannot be patched for in-memory GSP VBIOS loading.
+  2. **Supported GPU (`RTX 30` Ampere or `RTX 20 / GTX 1660 Ti` Turing Mobile)** + **your GPU's full stock VBIOS dump** (`~560–610 KiB`, dumped via Windows NVAPI / GPU-Z / `nvflash` — Linux `/sys/bus/pci/devices/.../rom` truncates Ampere ROMs at `~154 KiB`).
+  3. **Standard (non-immutable) `x86_64` Linux** with kernel headers (`kernel-devel` / `linux-headers`) and [`nvidia-linux-vbios-vix-loader`](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader) (`nvbios`) installed (immutable OS images like Silverblue/Bazzite/SteamOS are not directly supported).
+  4. **AC adapter plugged in** and `sudo` privileges (or run `--dry-run` first without `sudo` to verify gates and preview commands).
+
+### Linux Quick Start
+
+**Option A — Download prebuilt portable binary (no compiler needed, like Windows `.exe`):**
+Download `rtx-mobile-210mhz-fix-linux-x86_64.tar.gz` and `SHA256SUMS.txt` from **[Releases](../../releases)** (or the latest Linux CI artifact):
+
+```bash
+sha256sum -c SHA256SUMS.txt
+tar -xzf rtx-mobile-210mhz-fix-linux-x86_64.tar.gz
+cd rtx-mobile-210mhz-fix-linux-x86_64
+./dell-nv-210mhz-fix                  # interactive menu (1: diagnose, 2/6: apply, 3: rollback)
+```
+
+**Option B — Build & test from source (3 seconds):**
+
+```bash
+git clone https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix.git
+cd Nvidia-RTX-Mobile-210MHz-Fix
+./nv-210mhz-toolkit/build_linux.sh    # build + all 7 test suites + gcc -fanalyzer
+sudo make install                     # optional: installs to /usr/local/bin (sudo make uninstall to remove)
+dell-nv-210mhz-fix diagnose           # read-only GPU check
+```
+
+Full setup, Secure Boot MOK signing, DNF5/apt/pacman update hooks, and benchmark details: **[Linux Guide](docs/linux.md)** · **[Feature Parity](docs/linux-feature-parity.md)**.
 
 ---
 
@@ -140,7 +190,9 @@ Use default **v3.0 Live Telemetry** so GPU-Z wattage and stock TGP/Dynamic Boost
 
 | Location | What's Inside |
 | :--- | :--- |
-| [`nv-210mhz-toolkit/`](nv-210mhz-toolkit/README.md) | Standalone executables (`nv-210mhz-fix.exe`, `ab-clean-curve.exe`), modular C11 source (`src/core/`, `src/win32/`, `build.ps1`), native tests, and user guides. |
+| [`nv-210mhz-toolkit/`](nv-210mhz-toolkit/README.md) | Standalone executables (`nv-210mhz-fix.exe`, `ab-clean-curve.exe`), modular C11 source (`src/core/`, `src/win32/`, `src/linux/`, `build.ps1`, `build_linux.sh`), native tests, and user guides. |
+| [`docs/linux.md`](docs/linux.md) | Native Linux guide, supported distros, Secure Boot / `nvbios` workflow, and [feature parity](docs/linux-feature-parity.md). |
+| [`tests/`](tests) | Automated Linux C11 & Python test suites (`make test`, offline golden SHA-256 parity, mock NVML & `nvbios`). |
 | [`evidence/INVESTIGATION-README.md`](evidence/INVESTIGATION-README.md) | **Archived previous README** (full investigation summary, legacy `GPU-Slope-Switch.cmd` instructions, and v1 `6.1 W` screenshots). |
 | [`RTX-Mobile-P8-Lock-Writeup.md`](RTX-Mobile-P8-Lock-Writeup.md) | Deep-dive technical diagnosis and reverse-engineering write-up. |
 | [`evidence/`](evidence/README.md) | Raw VBIOS captures, kernel/NVML debugging logs, benchmarks, and highlight screenshots. |
