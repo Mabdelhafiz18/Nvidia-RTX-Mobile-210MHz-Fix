@@ -14,6 +14,8 @@ typedef struct {
     int is_dell_platform, is_ampere_mobile, is_turing_mobile, is_supported_mobile;
     int ac_online; /* -1 = unknown */
     int nvml_ok;
+    int vbios_override_active;
+    uint32_t vbios_override_bytes;
     uint32_t power_mw, limit_mw, enforced_mw, default_mw, max_mw;
     uint32_t gfx_mhz, mem_mhz, temp_c, pstate, utilization;
     uint64_t event_reasons;

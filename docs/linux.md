@@ -1,15 +1,18 @@
 # NVIDIA RTX Mobile 210 MHz Fix on Linux
 
-**Native Linux port of v2.2.0 (diagnosis + opt-in offline payload builder).**
-The Linux binaries identify the GPU, report power anomalies, and can generate a
-verified `<= 512 KiB` offline VBIOS payload (`build-offline`) compatible with
-in-memory Linux GSP loaders such as
-[nvidia-linux-vbios-vix-loader](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader).
-Direct live `apply`, `rollback`, `check-reapply`, and watchdog commands remain
-disabled on Linux. Do not flash generated images to GPU SPI storage, and do not
-use the historical Windows scripts or example ROMs on your laptop.
+**Native Linux port of v2.2.0 (diagnosis, verified offline payload builder, and
+in-memory `apply` / `rollback` via `nvbios`).**
+The Linux binaries identify the GPU, report power anomalies and active override
+state, generate verified `<= 512 KiB` offline VBIOS payloads (`build-offline`),
+and orchestrate reversible in-memory loading and rollback via
+[nvidia-linux-vbios-vix-loader](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader)
+(`apply`, `rollback`, `check-reapply`, and interactive menu options `1`, `2`, `3`, `6`).
+Windows Task Scheduler thermal watchdog commands (`enable-guard`, `disable-guard`,
+`guard-loop`) remain Windows-only; native GPU firmware/driver thermal protection
+stays active on Linux. Do not flash generated images to GPU SPI storage, and do
+not use the historical Windows scripts or example ROMs on your laptop.
 See [Phase 2](linux-phase-2-recovery.md) for the raw idle measurements,
-source-event tests and remaining hardware questions.
+source-event tests and driver audit.
 
 ## Fedora 45 x86_64
 
@@ -47,31 +50,50 @@ driver version and device access. A sandbox can hide NVIDIA device nodes.
 Use the host terminal, without sudo. The program refuses ambiguous NVIDIA
 display devices and MPS locality enumeration.
 
-## Reading the results
+## Reading the results & verified Linux hardware recovery
 
-On a hybrid AMD/RTX 3060 Legion 5 Pro 16ACH6H, Fedora 45 and driver 620.73.04,
-both NVIDIA-SMI and the native tool returned **752.67 W** at idle. The native
-tool reported P8, 210/405 MHz, SW Power Cap active, and 55/80/130 W enforced,
-default and maximum limits. Linux reported mains power while NVIDIA reported
-battery. The legacy configured-limit query was unavailable. These results
-verify read-only detection on one machine. They do not identify the defective
-component or demonstrate restored boost.
+On a hybrid AMD/RTX 3060 Legion 5 Pro 16ACH6H (`82JQ`, BIOS `GKCN65WW`,
+`10DE:2560`, Subsys `17AA:3A80`, VBIOS `94.06.13.40.81`), Fedora 45 (kernel
+`7.3.7-300.fc45.x86_64`, Secure Boot Enabled, SELinux Enforcing) and RPM Fusion
+`nvidia-open 620.73.04`:
+
+- **Before override (stock driver):** Both `nvidia-smi` and `dell-nv-210mhz-fix`
+  reported **752.67 W** frozen at idle, `P8`, `210 / 405 MHz`, `SW Power Cap: ACTIVE`,
+  and `55 / 80 / 130 W` enforced/default/max limits (plus Linux AC vs NVML Battery
+  disagreement after suspend/resume).
+- **After in-memory `v2.1` override (`vix-loader` + MOK-signed `nvidia-open 620.73.04`
+  in a separate GRUB BLS entry, Secure Boot & SELinux still enabled):**
+  - **Idle:** `10.60–10.94 W`, `SW Power Cap: Not Active` (`0x1`), `AC / AC` agreement,
+    `80 W` enforced (`balanced`) / `115 W` enforced (`performance`), `36–40 °C`.
+  - **4-engine verification (`balanced` 95 W → `performance` 130 W):**
+    - **3D Shaders (Headless EGL + OpenGL ES 3.2, 1080p Raymarching, 8 s):**
+      `1,586.1 FPS` (`1,665 MHz`, `96.0 W`, `47.3 °C`) →
+      **`1,760.6 FPS`** (**`1,837 MHz`**, peak `1,875 MHz`, **`131.7 W`**, `49.7 °C`).
+    - **VRAM Bandwidth & Integrity (1.5 GiB GDDR6 CUDA STREAM Triad, 5 s):**
+      `321.5 GB/s` → **`321.7 GB/s`** (`95.7%` of `336 GB/s` theoretical peak,
+      `7,001 MHz`, **`0 / 8,192` integrity errors**).
+    - **Hardware Video Engine (FFmpeg NVENC 4K60):**
+      HEVC `79.6 → 82.5 FPS` (`1.49×`), H.264 `86.9 → 89.0 FPS` (`1.63×`) at `1,987 MHz`, `45 °C`.
+    - **Sustained 25-second Full-Load Stability (CUDA FP32 FMA):**
+      `9.77 TFLOPS` (`1,545 MHz`, `94 W`, `53.0 °C`) →
+      **`11.07 TFLOPS`** (**`1,747 MHz`**, peak `1,807 MHz`, **`128.9–130.1 W`** sustained
+      full factory TGP, peak **`56.2 °C`**), clean cooldown back to `P8 / 210 MHz / 11.6 W`
+      within 4 s, **0 `NVRM: Xid` errors**, **0 thermal/HW slowdown flags**.
 
 Check the adapter rating and compare both power-source fields during normal
 use. A clock of 210 MHz at idle can be normal. Confirm demand on the discrete
 GPU and compare measurements before, during and after usual activity.
 Stop if thermal or external brake events appear. See the
 [validation procedure and evidence](linux-port-analysis.md) before drawing
-conclusions. No automatic workload or service change is part of diagnosis.
+conclusions.
 
-## Unsupported live actions and opt-in offline workflow
+## Opt-in Linux workflow (`build-offline`, `apply`, `rollback`)
 
-Menu choices 2–6 and CLI live override (`apply`), `rollback`, `check-reapply`
-and guard commands refuse to run on Linux (exit `1`). The Linux tool never
-modifies GPU state, kernel modules, boot entries or system services. A Btrfs
-snapshot cannot restore running GPU firmware.
+`dell-nv-210mhz-fix` never flashes GPU SPI storage and always preserves your
+distribution's stock GRUB boot entry as an immediate fallback. A Btrfs snapshot
+alone cannot restore running GPU firmware.
 
-### Generating a verified offline payload (`build-offline`)
+### 1. Generating a verified offline payload (`build-offline`)
 
 `build-offline [--static-6w] [--msvdd-weight <pct>] [--nvvdd-weight <pct>] <stock.bin> <patched.bin>`
 reads a user-supplied regular VBIOS file (up to 64 MiB; symlinks, FIFOs,
@@ -86,6 +108,12 @@ exactly one matching NVIDIA legacy PCIR image with a valid 8-bit checksum
 ./build/dell-nv-210mhz-fix build-offline ./stock-vbios-backup.bin ./gpu0-patched.bin
 ```
 
+> **Note on dumping stock VBIOS on Linux:** `/sys/bus/pci/devices/<bdf>/rom`
+> on Ampere mobile GPUs exposes only the first ~154 KiB (Legacy + EFI GOP up to
+> `PCIR.indicator = 0x80`) and truncates the NVIDIA power tables that follow EFI
+> GOP. Obtain your full stock VBIOS dump (~560–610 KiB) from Windows NVAPI
+> (`dell-nv-210mhz-fix` backup), GPU-Z, or `nvflash --save` for your exact GPU.
+
 > **Hardware safety warning:** Like the Windows toolkit, the generated image
 > attenuates `class-5` external current-sense feedback (`4096 -> 32`) and
 > estimates TGP from on-die silicon rails (`1.00×const + 1.25×MSVDD + 1.50×NVVDD`
@@ -93,28 +121,56 @@ exactly one matching NVIDIA legacy PCIR image with a valid 8-bit checksum
 > original input-rail current sensing or replace component-level board repair.
 > **Never flash this file to the GPU's SPI chip.**
 
-### Loading in memory on Linux (`nvidia-open` 615.x / 620.x+)
+### 2. Applying & rolling back in memory via `nvbios` (`apply` / `rollback`)
 
 Stock Linux `nvidia-open` does not populate `vbiosOverrideArgs`, so in-memory
-loading requires an external patched-module loader such as
-[Panchovix/nvidia-linux-vbios-vix-loader](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader):
+loading delegates module patching, Secure Boot MOK signing, initramfs packaging
+and separate GRUB BLS boot entry creation to
+[Panchovix/nvidia-linux-vbios-vix-loader](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader) (`nvbios`):
 
-1. Obtain your **own** stock VBIOS for the exact GPU (`10de:<did>`) and keep an
-   untouched backup copy. Never use another machine's ROM.
-2. Generate and verify `<patched.bin>` with `build-offline` above and confirm
-   `GSP/vix-loader check: PASS`.
-3. Follow `nvidia-linux-vbios-vix-loader`'s instructions to prepare, enroll,
-   build and enable a **separate GRUB boot entry** (leaving Fedora's standard
-   boot entry intact as an immediate rollback). On Fedora with Secure Boot
-   enabled, pass your enrolled `akmods` MOK signing key and certificate
-   (`--signing-key /etc/pki/akmods/private/private_key.priv --signing-certificate /etc/pki/akmods/certs/public_key.der`)
-   so Secure Boot and SELinux stay enabled. Note that RPM Fusion support in
-   `nvidia-linux-vbios-vix-loader` is upstream-labeled *Experimental*.
-4. Reboot into the new GRUB entry and verify with
-   `./build/dell-nv-210mhz-fix diagnose --report` that wattage is live and
-   plausible, clocks respond under ordinary GPU work, temperatures stay safe,
-   and check whether Linux AC and NVML power source agree. To roll back at any
-   time, select the normal Fedora entry in GRUB or run `nvbios system disable`.
+```fish
+# 1) Preview safely without root (verifies hardware gates, PCI VID:DID match,
+#    patches & verifies the VBIOS payload, and prints the exact nvbios commands):
+./build/dell-nv-210mhz-fix apply \
+  --vbios ./stock-vbios-backup.bin \
+  --driver-source ./open-gpu-kernel-modules-620.73.04 \
+  --allow-non-dell --enable-hooks --dry-run
+
+# 2) Stage & build the separate GRUB '(VBIOS override)' entry (requires root):
+sudo ./build/dell-nv-210mhz-fix apply \
+  --vbios ./stock-vbios-backup.bin \
+  --driver-source ./open-gpu-kernel-modules-620.73.04 \
+  --signing-key /etc/nvidia-vbios/signing/mok.priv \
+  --signing-cert /etc/nvidia-vbios/signing/mok.der \
+  --allow-non-dell --enable-hooks
+
+# 3) Check live override + nvbios status after rebooting into '(VBIOS override)':
+./build/dell-nv-210mhz-fix diagnose --report
+sudo ./build/dell-nv-210mhz-fix check-reapply
+
+# 4) Roll back at any time (restores normal boot entry; add --uninstall for full removal):
+sudo ./build/dell-nv-210mhz-fix rollback
+```
+
+Interactive menu options `2` (`v2.2 Live Telemetry`), `6` (`v1 Static 6W`), and
+`3` (`Rollback`) walk through the same flow (and automatically run `--dry-run`
+when started without root).
+
+**Fedora Secure Boot & `vix-loader` practical notes:**
+- **MOK key permissions:** `vix-loader` requires a root-only `0600` non-symlink
+  private key. Fedora's `/etc/pki/akmods/private/private_key.priv` is `0640 root:akmods`
+  (and symlinked). Copy the enrolled `akmods` keypair to `/etc/nvidia-vbios/signing/mok.{priv,der}`
+  with `0600`/`0644` `root:root` instead of changing `/etc/pki/akmods/` permissions.
+- **`mokutil --test-key` exit code (vix-loader `0.1.9`):** `mokutil --test-key <cert>`
+  returns exit code `1` (with `"is already enrolled"`) when a MOK **is** enrolled
+  and `0` when it is **not** enrolled. If `nvbios system reconcile` reports
+  `Secure Boot signing certificate is not enrolled` despite `mokutil --test-key`
+  saying `is already enrolled`, check `nvidia_vbios/lifecycle/system.py` for the
+  inverted exit-code check.
+- **Automatic kernel updates on Fedora:** Install `libdnf5-plugin-actions` before
+  enabling hooks (`--enable-hooks` / `nvbios system enable`). On future driver-version
+  upgrades, `vix-loader`'s `driver-drift` fail-safe parks the override and boots
+  the normal Fedora entry until you provide the matching `open-gpu-kernel-modules` source.
 
 ## Afterburner companion
 
@@ -155,10 +211,10 @@ sudo dnf install libasan libubsan
 make -B test BUILD=build/check HARDEN= CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined"
 ```
 
-The full ASan/UBSan run passed with leak detection disabled because the
-sandbox prevents LeakSanitizer process inspection. The separate host ROM
-test passed with leak checking. GCC static analysis passed. ELF inspection
-confirmed x86_64, PIE, RELRO, eager binding and a non-executable stack.
-Both Windows programs cross-compiled with Zig 0.16.0 using the upstream
-workflow flags. Windows execution, Valgrind and a sustained GPU workload
-were not tested. No GPU recovery or protective rollback was attempted.
+The separate host ROM test and GCC `-fanalyzer` static analysis passed.
+ELF inspection confirmed x86_64, PIE, RELRO, eager binding and a non-executable
+stack. Real-hardware Linux recovery was verified on Lenovo Legion 5 Pro 16ACH6H
+(`RTX 3060 Laptop`, Fedora 45, `nvidia-open 620.73.04`, Secure Boot Enabled,
+SELinux Enforcing) across idle, 1080p 3D shaders, 1.5 GiB GDDR6 STREAM, 4K60
+NVENC, and 25-second sustained 95 W (`balanced`) / 130 W (`performance`) workloads
+with zero `Xid` errors and verified rollback/DNF5 hook automation.

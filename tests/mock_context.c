@@ -3,9 +3,10 @@
 #include "linux_gpu.h"
 
 int gather_live_context(live_gpu_ctx_t *ctx) {
-    if (!getenv("DIAG_TEST")) abort(); /* Reject unexpected hardware probes. */
+    const char *mode = getenv("DIAG_TEST");
+    if (!mode) abort(); /* Reject unexpected hardware probes. */
     memset(ctx, 0, sizeof(*ctx));
-    if (!strcmp(getenv("DIAG_TEST"), "missing")) {
+    if (!strcmp(mode, "missing")) {
         strcpy(ctx->status, "No NVIDIA GPU");
         return 0;
     }
@@ -24,12 +25,31 @@ int gather_live_context(live_gpu_ctx_t *ctx) {
     ctx->event_reasons = 4;
     ctx->nvml_ok = 1;
     ctx->ac_online = 1;
-    if (!strcmp(getenv("DIAG_TEST"), "ac-mismatch")) strcpy(ctx->power_source, "Battery");
-    if (!strcmp(getenv("DIAG_TEST"), "brake")) ctx->event_reasons = 0x80;
-    if (!strcmp(getenv("DIAG_TEST"), "missing-values")) {
+    if (!strcmp(mode, "ac-mismatch")) strcpy(ctx->power_source, "Battery");
+    if (!strcmp(mode, "ac-offline")) ctx->ac_online = 0;
+    if (!strcmp(mode, "brake")) ctx->event_reasons = 0x80;
+    if (!strcmp(mode, "override")) {
+        ctx->vbios_override_active = 1;
+        ctx->vbios_override_bytes = 484864;
+        ctx->power_mw = 10720;
+        ctx->enforced_mw = 80000;
+        ctx->event_reasons = 1;
+        strcpy(ctx->power_source, "AC");
+    } else if (!strcmp(mode, "dell-2520")) {
+        strcpy(ctx->smbios.sys_manufacturer, "Dell Inc.");
+        ctx->is_dell_platform = 1;
+        ctx->pci_did = 0x2520;
+    } else if (!strcmp(mode, "nondell-2520")) {
+        ctx->pci_did = 0x2520;
+    } else if (!strcmp(mode, "turing")) {
+        ctx->is_ampere_mobile = 0;
+        ctx->is_turing_mobile = 1;
+        ctx->is_dell_platform = 1;
+        ctx->pci_did = 0x1f15;
+    } else if (!strcmp(mode, "missing-values")) {
         ctx->power_mw = ctx->temp_c = UINT32_MAX;
         ctx->event_reasons = UINT64_MAX;
-    } else if (!strcmp(getenv("DIAG_TEST"), "idle")) {
+    } else if (!strcmp(mode, "idle")) {
         ctx->power_mw = 6000;
         ctx->event_reasons = 1;
     }

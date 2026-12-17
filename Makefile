@@ -26,7 +26,7 @@ test-cli: $(BUILD)/mock_cli
 	python3 tests/test_cli.py $<
 
 $(BUILD)/mock_cli: $(SRC)/linux_main.c tests/mock_context.c $(CORE) $(SRC)/linux_gpu.h $(SRC)/cli.h | $(BUILD)
-	$(COMPILE) $(filter %.c,$^) $(LDFLAGS) -o $@
+	$(COMPILE) -DDELL_NV_TEST_MODE $(filter %.c,$^) $(LDFLAGS) -o $@
 
 .PHONY: all test test-gpu
 all: $(BUILD)/dell-nv-210mhz-fix $(BUILD)/ab-clean-curve

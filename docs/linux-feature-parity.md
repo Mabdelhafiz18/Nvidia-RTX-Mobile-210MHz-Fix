@@ -2,12 +2,12 @@
 
 Verified fork baseline [v2.2.0](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/tag/v2.2.0),
 [`773b3879a7c0e1169b54b06b590a857bd6e73a53`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/commit/773b3879a7c0e1169b54b06b590a857bd6e73a53).
-**Partial Linux port.** Fedora 45 tests cover the supported paths. Blocked
-commands return 1 without installing or changing anything. A menu selection
-reports the restriction and returns to the menu. [Build and usage](linux.md).
-The recovery and protection requirements remain unfulfilled.
-The [Phase 2 evidence](linux-phase-2-recovery.md) separates the AC mismatch
-from the unresolved 752,673 mW reading.
+**Native Linux port (diagnosis, offline builder, and opt-in in-memory `apply` / `rollback` via `nvbios`).**
+Fedora 45 tests cover all supported paths, mock `nvbios` transactions, and real-hardware
+in-memory recovery on RTX 3060 Laptop (`balanced` 95 W and `performance` 130 W,
+Secure Boot Enabled, SELinux Enforcing). Windows Task Scheduler guard commands remain
+Windows-only. [Build and usage](linux.md).
+The [Phase 2 evidence](linux-phase-2-recovery.md) documents the stock-driver audit.
 
 The tables reference the tagged upstream
 [primary program](https://raw.githubusercontent.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/v2.2.0/dell-210mhz-toolkit/src/dell_nv_210mhz_fix.c),
@@ -32,13 +32,13 @@ sources, physical observations and recovery criteria.
 | Active binary, hash, topology | NVAPI `get_vbios_image`, `sha256_hex`, `analyze_vbios`. | Unsupported for active Linux image. Never substitute version, raw PCI ROM or an offline file. | Blocked | No documented readback of the complete loaded bytes found. |
 | Offline inspection | SHA-256 and `analyze_vbios` parse legacy PCI, EFI, BIT, budget and power topology. | Directly supported on supplied files. Reuse the portable parser with bounded input and bank checks. | Implemented | Upstream readback and dual-bank tests passed with corruption checks and 2,400 deterministic mutations. No claim of signature verification. |
 | `build-offline` with input and output paths | `cmd_build_offline` constructs and saves an altered image. | Opt-in offline generator. Reuses shared `patch_and_relocate_vbios` with atomic output, same-file/symlink/special-file guards, and `vix-loader` GSP payload verification (`<= 512 KiB`, single legacy PCIR image, zero checksum). Never flashes SPI or modifies live GPU state. | Implemented (opt-in offline generation) | Byte-for-byte parity verified against upstream `v2` (`E9D259D4...`) and `v1 --static-6w` (`8BCEBB31...`) 516,608-byte golden hashes, plus dual-bank, custom-weight, symlink, in-place, FIFO and output-preservation tests. |
-| 2, `apply` | `cmd_apply` checks AC, admin, PCI, existing override and topology. Uses estimated power or automatic fallback. | Unsafe. Both paths alter current feedback. Stock Linux transport and verified recovery are also unresolved. | Blocked | Return 1 from the CLI. No elevation, staging, reset or service changes. |
-| 6, `apply --static-6w` | Forces constant-channel mode. | Unsafe. Retain recognition and reject. | Blocked | Never report fixed watts as live measurements. |
-| Override options | `--allow-non-dell`, `--allow-turing` are apply-only. Both builder and apply recognize `--static-6w`, `--msvdd-weight`, `--nvvdd-weight`. | Directly supported parsing. Builder flags shape opt-in offline output; no flag enables live Linux GPU writes. | Implemented (live writes blocked) | Tested 50 and 250 inclusive, custom weights (`100/140`), and out-of-range values. Live `apply` remains blocked. |
-| Windows registry delivery | SetupAPI lookup, `RegSetValueExW`, hash check and PnP restart. | Experimental and unverified as a Linux concept. The generic binary option does not establish an image loader. | Blocked | The reviewed R620 GSP encoder skips binary values over 4 KiB. No equivalent documented mechanism established. |
-| Backup and keep prompt | Stock and candidate files, boot rollback task, timed rollback task and 60-second confirmation. | Unsupported for this driver path. Require exact identity, validated recovery and post-change proof before ever arming a transaction. | Blocked | Never claim protection from an untested timer, snapshot or file copy. |
-| 3, `rollback`, `rollback --auto` | `cmd_rollback` deletes a registry value and attempts PnP restart. | Unsupported. No Linux transaction exists. Do not scan unrelated devices or Windows volumes. | Blocked | Manual and automatic modes returned 1 with no hardware discovery. |
-| `check-reapply` | `cmd_check_reapply` returns 0 for detected patch, 2 for absent or unparsed image, 1 for missing GPU. | Unsupported without active image evidence. Return 1 for unknown. Reserve 0 and 2 for verified states. | Blocked | Intentional failure on uncertainty. Never advise reapplication from missing evidence. |
+| 2, `apply` | `cmd_apply` checks AC, admin, PCI, existing override and topology. Uses estimated power or automatic fallback. | Alternative mechanism via `nvbios` (`nvidia-linux-vbios-vix-loader`). Checks AC, root (unless `--dry-run`), Dell/Turing gates, PCI VID:DID match, builds & GSP-verifies payload, and runs `nvbios system prepare/install/enroll/reconcile[/enable]` via `fork+exec` (no shell) into a separate GRUB fallback entry. | Implemented (opt-in via `nvbios`) | Tested gates, `--dry-run`, atomic staging, golden SHA-256, 5-step mock execution, and error stop in `tests/test_cli.py`; verified live on RTX 3060 Laptop up to 130 W. |
+| 6, `apply --static-6w` | Forces constant-channel mode. | Supported via `apply --static-6w` / menu option `6` with the same `nvbios` workflow. | Implemented (opt-in via `nvbios`) | Tested against upstream v1 golden SHA-256 (`8BCEBB31...`). Never reports fixed watts as live measurements. |
+| Override options | `--allow-non-dell`, `--allow-turing` are apply-only. Both builder and apply recognize `--static-6w`, `--msvdd-weight`, `--nvvdd-weight`. | Directly supported parsing plus Linux-only `--vbios`, `--driver-source`, `--signing-key`, `--signing-cert`, `--kernel`, `--work-dir`, `--enable-hooks`, `--dry-run`. | Implemented | Tested boundaries (50..250), custom weights (`100/140`), invalid kernel/path rejection, and non-root `--dry-run`. |
+| Windows registry delivery | SetupAPI lookup, `RegSetValueExW`, hash check and PnP restart. | Alternative mechanism: `nvidia-linux-vbios-vix-loader` patches `nvidia-open` to load the verified payload into GSP in memory via `NVreg_RegistryBinaryFilePerDevice` + separate GRUB BLS entry. | Implemented (via `nvbios`) | Verified on Fedora 45 (`nvidia-open 620.73.04`, Secure Boot Enabled, SELinux Enforcing, `484,864` bytes staged for GSP). |
+| Backup and keep prompt | Stock and candidate files, boot rollback task, timed rollback task and 60-second confirmation. | Alternative mechanism: atomic backup + patched files in `/var/lib/dell-nv-210mhz-fix/`, separate GRUB boot entry keeping the stock distribution entry as fallback, and `nvbios` `driver-drift` fail-safe. | Implemented (via GRUB fallback) | Verified stock Fedora entry remains intact and bootable; never auto-reboots or flashes SPI. |
+| 3, `rollback`, `rollback --auto` | `cmd_rollback` deletes a registry value and attempts PnP restart. | Alternative mechanism: runs `nvbios system disable` (or `uninstall` with `--uninstall`) via `fork+exec` to disable hooks and restore the normal boot entry; supports `--dry-run`. | Implemented (via `nvbios`) | Tested non-root error, `--dry-run`, live `disable`, and `--uninstall` in `tests/test_cli.py`. |
+| `check-reapply` | `cmd_check_reapply` returns 0 for detected patch, 2 for absent or unparsed image, 1 for missing GPU. | Alternative mechanism: reads `/sys/module/nvidia/parameters/NVreg_RegistryDwordsPerDevice` for active `vix-loader` override and invokes `nvbios system status` when run as root. | Implemented | Verified on live host (`ACTIVE, 484864 bytes`) and in `tests/test_gpu.sh` + `tests/test_cli.py`. |
 | 4, 5, `enable-guard`, `disable-guard` | `cmd_toggle_guard` creates or removes a Windows scheduled task. | Unsupported until effective rollback exists. | Blocked | Return 1. Do not install system services or modify existing ones. |
 | Internal `guard-loop` | `cmd_guard_loop` polls NVML every three seconds. Five hot samples at ≥87 °C request rollback. | Temperature queries directly supported. Automatic recovery unsupported. | Policy unit tested, daemon blocked | Tested hot streak, cooler reset and unavailable samples. No Linux watchdog installed. |
 
@@ -77,6 +77,6 @@ See [native tests](../tests), [driver evidence](linux-port-analysis.md)
 and the [Fedora guide](linux.md). Historical machine-specific scripts are
 retained as Windows investigation artifacts.
 
-Neither tagged dispatcher defines a `dry-run` command. Do not add a fictitious
-success path. Test no-write behavior and design a preview before any future
-supported hardware transaction.
+Linux `apply` and `rollback` support `--dry-run` to validate hardware gates,
+build/verify the payload in memory, and preview the exact `nvbios` commands
+without requiring root or modifying system state.

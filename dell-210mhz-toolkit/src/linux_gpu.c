@@ -131,6 +131,27 @@ fail:
     return 0;
 }
 
+static void read_vbios_override_status(live_gpu_ctx_t *c) {
+    char dwords[512] = {0}, global[256] = {0};
+    if (!read_attr(ROOT "/sys/module/nvidia/parameters", "NVreg_RegistryDwordsPerDevice",
+                   dwords, sizeof(dwords)))
+        return;
+    if (read_attr(ROOT "/sys/module/nvidia/parameters", "NVreg_RegistryDwords",
+                  global, sizeof(global)) &&
+        strstr(global, "RmLinuxVbiosOverrideDisable=1"))
+        return;
+    if (!strstr(dwords, c->bdf) || !strstr(dwords, "RmLinuxVbiosOverride=2"))
+        return;
+    c->vbios_override_active = 1;
+    const char *sz = strstr(dwords, "RmLinuxVbiosOverrideSize=");
+    if (sz) {
+        char *end = NULL;
+        unsigned long v = strtoul(sz + 25, &end, 10);
+        if (end && end != sz + 25 && v > 0 && v <= 64UL * 1024UL * 1024UL)
+            c->vbios_override_bytes = (uint32_t)v;
+    }
+}
+
 static void read_nvidia_info(live_gpu_ctx_t *c) {
     char path[128], line[512];
     snprintf(path, sizeof(path), ROOT "/proc/driver/nvidia/gpus/%s/information", c->bdf);
@@ -318,6 +339,7 @@ int gather_live_context(live_gpu_ctx_t *c) {
         return 1;
     }
     read_attr(ROOT "/sys/module/nvidia", "version", c->driver_ver, sizeof(c->driver_ver));
+    read_vbios_override_status(c);
     read_attr(base, "power/runtime_status", c->runtime_status, sizeof(c->runtime_status));
     clean(c->runtime_status);
     if (!strcmp(c->runtime_status, "active")) {

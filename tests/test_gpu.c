@@ -19,6 +19,11 @@ int main(void) {
     assert(!strcmp(c.smbios.sys_manufacturer, "LENOVO"));
     assert(c.ac_online == (mode("battery") ? 0 : mode("no-ac") ? -1 : 1));
     assert(c.limit_mw == UINT32_MAX); /* intentionally absent symbol */
+    if (mode("override")) {
+        assert(c.vbios_override_active == 1 && c.vbios_override_bytes == 484864);
+    } else {
+        assert(c.vbios_override_active == 0 && c.vbios_override_bytes == 0);
+    }
     if (mode("suspended") || mode("unknown") || mode("unbound")) {
         assert(!c.nvml_ok && !c.gpu_name[0]);
     } else {
@@ -26,7 +31,7 @@ int main(void) {
         assert(!strcmp(c.gpu_name, "GeForce RTX 3060 Laptop GPU"));
         assert(!strcmp(c.driver_ver, "620.73.04"));
     }
-    if (mode("ok") || mode("partial") || mode("unsupported") || mode("battery") || mode("no-ac")) {
+    if (mode("ok") || mode("override") || mode("partial") || mode("unsupported") || mode("battery") || mode("no-ac")) {
         assert(c.nvml_ok && c.pstate == 8 && c.utilization == 0);
         assert(c.default_mw == 80000 && c.enforced_mw == 55000 && c.max_mw == 130000);
         assert(c.gfx_mhz == 210 && c.mem_mhz == 405 && c.temp_c == 37);

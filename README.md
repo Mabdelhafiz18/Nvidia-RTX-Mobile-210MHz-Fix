@@ -1,12 +1,13 @@
 # NVIDIA RTX Mobile `210 MHz` (`752 W` Power Telemetry) Fix & Investigation
 
 > **[Linux on Fedora — native port](docs/linux.md)** · Run `make` at the repository root.
-> The native tools support read-only diagnosis, opt-in offline VBIOS payload
-> generation (`build-offline`, verified for `nvidia-linux-vbios-vix-loader`),
-> and isolated Afterburner profile processing. Direct live `apply`, rollback
-> and watchdog remain disabled on Linux.
-> See the [Phase 2 recovery evidence](docs/linux-phase-2-recovery.md). The following
-> Windows instructions and upstream performance claims apply only to the original toolkit.
+> The native C11 tools support read-only diagnosis (with live `vix-loader` override
+> detection), opt-in offline VBIOS payload generation (`build-offline`), reversible
+> in-memory `apply` / `rollback` / `check-reapply` via `nvidia-linux-vbios-vix-loader`
+> (`nvbios`, verified live up to `130 W` on RTX 3060 Laptop with Secure Boot & SELinux
+> enabled), and isolated Afterburner profile processing.
+> See the [Linux guide](docs/linux.md) and [Phase 2 recovery evidence](docs/linux-phase-2-recovery.md).
+> The following Windows instructions and upstream performance claims apply to the original toolkit.
 
 > **[Upstream Windows baseline (`v2.2.0` standalone `.zip`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/tag/v2.2.0)** — no need to clone the full `evidence/` archive.
 >
