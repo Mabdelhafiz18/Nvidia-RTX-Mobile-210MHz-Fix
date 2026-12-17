@@ -64,5 +64,5 @@ int main(void) {
     }
     assert(parse(data, n, &a));
     free(data);
-    puts("PASS: SHA-256, PCI families, stock ROM, dual banks, corruption and 2400 mutations");
+    puts("PASS: SHA-256, PCI families, upstream readback, dual banks, corruption and 2400 mutations");
 }

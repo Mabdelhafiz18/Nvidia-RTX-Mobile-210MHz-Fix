@@ -6,6 +6,8 @@ Verified fork baseline [v2.2.0](https://github.com/SimphiweGithub/Nvidia-RTX-Mob
 commands return 1 without installing or changing anything. A menu selection
 reports the restriction and returns to the menu. [Build and usage](linux.md).
 The recovery and protection requirements remain unfulfilled.
+The [Phase 2 evidence](linux-phase-2-recovery.md) separates the AC mismatch
+from the unresolved 752,673 mW reading.
 
 The tables reference the tagged upstream
 [primary program](https://raw.githubusercontent.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/v2.2.0/dell-210mhz-toolkit/src/dell_nv_210mhz_fix.c),
@@ -28,7 +30,7 @@ sources, physical observations and recovery criteria.
 | Telemetry | `load_nvml` and `gather_live_context` read core, memory, watts, limit, temperature and event mask. | Directly supported where available. Dynamically load NVML, use the PCI bus handle and verify reported identity. Preserve per-query errors. | Implemented | Host readings matched NVIDIA-SMI at 752.67 W, 210 MHz and SW Power Cap. Current limit unavailable via the legacy NVML call. Mock tests cover initialization, permission, identity, missing symbols and cleanup. |
 | Driver and VBIOS versions | NVML driver string and NVAPI firmware version. | Directly supported. NVIDIA procfs and NVML version calls. | Implemented | Local procfs and host NVML values checked. Missing library and sleeping device tested. |
 | Active binary, hash, topology | NVAPI `get_vbios_image`, `sha256_hex`, `analyze_vbios`. | Unsupported for active Linux image. Never substitute version, raw PCI ROM or an offline file. | Blocked | No documented readback of the complete loaded bytes found. |
-| Offline inspection | SHA-256 and `analyze_vbios` parse legacy PCI, EFI, BIT, budget and power topology. | Directly supported on supplied files. Reuse the portable parser with bounded input and bank checks. | Implemented | Stock and dual-bank tests passed with corruption checks and 2,400 deterministic mutations. No claim of signature verification. |
+| Offline inspection | SHA-256 and `analyze_vbios` parse legacy PCI, EFI, BIT, budget and power topology. | Directly supported on supplied files. Reuse the portable parser with bounded input and bank checks. | Implemented | Upstream readback and dual-bank tests passed with corruption checks and 2,400 deterministic mutations. No claim of signature verification. |
 | `build-offline` with input and output paths | `cmd_build_offline` constructs and saves an altered image. | Unsafe to reproduce the altering stage. Restrict to validation of a supplied regular file, explain the restriction and return 1. | Validation implemented, generation blocked | Valid, malformed, special-file and output-preservation cases tested. Exit 1 even on successful validation. |
 | 2, `apply` | `cmd_apply` checks AC, admin, PCI, existing override and topology. Uses estimated power or automatic fallback. | Unsafe. Both paths alter current feedback. Stock Linux transport and verified recovery are also unresolved. | Blocked | Return 1 from the CLI. No elevation, staging, reset or service changes. |
 | 6, `apply --static-6w` | Forces constant-channel mode. | Unsafe. Retain recognition and reject. | Blocked | Never report fixed watts as live measurements. |

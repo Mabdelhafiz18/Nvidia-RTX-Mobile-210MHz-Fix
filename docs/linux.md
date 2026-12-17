@@ -5,6 +5,8 @@ power anomalies. They cannot unlock the GPU. Neither Windows power-feedback
 modification preserves verified board-current protection. There is no supported,
 verified Linux image handoff and rollback here. Do not use the historical
 Windows scripts or the example ROMs on your laptop.
+See [Phase 2](linux-phase-2-recovery.md) for the raw idle measurements,
+source-event tests and remaining hardware questions.
 
 ## Fedora 45 x86_64
 
@@ -99,8 +101,9 @@ No live profile or GPU setting is restored.
 ## Verification record
 
 On Fedora 45, `make -B test` compiled and exercised the shared C code, both
-menus, success and refusal paths, mock NVML, Linux device discovery, the stock
-Dell ROM and the 20 supplied profiles. Negative tests include truncated input,
+menus, success and refusal paths, mock NVML, Linux device discovery, the
+[upstream readback](linux-port-analysis.md#scope-and-provenance) and the 20
+supplied profiles. Negative tests include truncated input,
 2,400 deterministic ROM mutations, malformed profile data, interrupted writes,
 corrupt backups and an edited working copy. Tests never require a GPU.
 A matching compiler and sanitizer runtime are needed for the optional run.

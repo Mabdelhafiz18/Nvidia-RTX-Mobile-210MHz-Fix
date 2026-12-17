@@ -5,12 +5,16 @@ repair safely on the stock R620 Linux stack has been established. The upstream
 tool changes the feedback used to enforce current limits. Even a working image
 loader would leave this safety problem unresolved. No Linux recovery, active
 image readback, electrical validation or rollback has been demonstrated.
+The [Phase 2 evidence log](linux-phase-2-recovery.md) covers subsequent
+measurements and an offline reproduction of a missed AC update.
 
 ## Scope and provenance
 
-The [release list](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases) marks
+At baseline selection on 14 December the [release list](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases) marked
 [v2.2.0](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/tag/v2.2.0) as the latest stable release.
-Its commit link targets [`773b3879a7c0e1169b54b06b590a857bd6e73a53`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/commit/773b3879a7c0e1169b54b06b590a857bd6e73a53).
+This port remains pinned to v2.2.0 after v2.3.0 and v3.0.0 shipped on
+15 and 16 December respectively.
+The v2.2.0 commit is [`773b3879a7c0e1169b54b06b590a857bd6e73a53`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/commit/773b3879a7c0e1169b54b06b590a857bd6e73a53).
 At inspection, GitHub displayed 23 commits on the default branch and one commit
 since release. The preceding v2.1.0 release links to
 [`4653ba2`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/commit/4653ba2a77dbd657961b67bc1b21a153849682ac).
@@ -22,7 +26,12 @@ Git integrity checks. Its 22 release commits contain 433 files. Both LICENSE
 files are identical GPLv3 texts. The later main commit changes documentation.
 The Windows workflow in `.github/workflows/build-toolkit.yml` builds with
 Zig and checks a candidate hash. It does not run on a feature branch push.
-The stock Dell image is 609,792 bytes, distinct from the relocated outputs.
+The 609,792-byte [readback](../evidence/analysis/live-kernel-debugger-2026-11-08.md#running-vbios-readback-resolves-saved-image-uncertainty--9-november)
+from the upstream Dell matches a region of `257580.rom` (94.06.3B.00.0B).
+The [upstream history](../RTX-Mobile-P8-Lock-Writeup.md#ruled-out)
+identifies that version as a Mechrevo image used in a cross-flash experiment.
+Treat it only as a parser fixture. It provides no factory recovery image for
+either the Dell or this Lenovo.
 The 13 binary and 20 profile fixtures include experiments, not trusted inputs.
 
 The repository's [tools](../tools/README.md) include Windows NVML probes,

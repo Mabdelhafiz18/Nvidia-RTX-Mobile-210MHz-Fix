@@ -2,10 +2,11 @@
 
 > **[Linux on Fedora — partial port](docs/linux.md)** · Run `make` at the repository root.
 > The native tools support read-only diagnosis and isolated offline processing.
-> The GPU fix, rollback and watchdog are unavailable on Linux. The following
+> The GPU fix, rollback and watchdog are unavailable on Linux.
+> See the [Phase 2 recovery evidence](docs/linux-phase-2-recovery.md). The following
 > Windows instructions and upstream performance claims apply only to the original toolkit.
 
-> **[Download Latest Release (`v2.2.0` standalone `.zip`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/latest)** — no need to clone the full `evidence/` archive.
+> **[Upstream Windows baseline (`v2.2.0` standalone `.zip`)](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/tag/v2.2.0)** — no need to clone the full `evidence/` archive.
 >
 > **RTX 40-series (`AD10x` Mobile) testers:** See the separate [`experimental/rtx-40-ada`](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/tree/experimental/rtx-40-ada) branch (`4050`–`4090 Mobile` parser with `1 MiB` registry ceiling, awaiting live RTX 40 hardware verification).
 >

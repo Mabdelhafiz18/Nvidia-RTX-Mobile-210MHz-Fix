@@ -8,9 +8,9 @@ earlier measurements, excluded workarounds and acceptance criteria.
 ## Starting conditions
 
 The lead performed all host observations as a regular user. Independent
-research covers the driver, ACPI and competing recovery hypotheses using
-source and published evidence only. No workload started, adapter change
-requested, service restarted, driver unloaded or hardware setting changed.
+research covered the driver, ACPI and competing recovery hypotheses using
+source and published evidence only. No workload started, adapter disconnected,
+service restarted, driver unloaded or hardware setting changed.
 
 - Fedora 45, kernel 7.3.7-300.fc45.x86_64, Lenovo Legion 5 Pro 16ACH6H,
   GKCN65WW, hybrid AMD boot display, balanced profile. Secure Boot enabled
@@ -129,7 +129,9 @@ sh tests/test_power_source_replay.sh /path/to/open-gpu-kernel-modules-620.73.04
 
 Each case starts a fresh process. AC and battery inputs are 0x80 notifications
 unless marked otherwise. A and B denote AC and Battery calls to the mock.
-X denotes an injected rejection. All nine expected traces matched with GCC 16.2.1.
+X denotes an injected rejection. All nine expected traces matched with GCC
+16.2.1, including under ASan and UBSan. Missing and altered inputs failed
+before the C test could run.
 
 | Inputs in order | Calls | Interpretation |
 | --- | --- | --- |
@@ -169,3 +171,96 @@ The recurring ACPI missing-object message names `PB2`, while the GPU path
 uses `GPP0.PEGP` and the mains path uses `ADP0`. No causal link was found.
 Firmware tables are restricted to root. Their contents, any second `_PSR`
 and the actual notification order remain unverified.
+
+## What the power numbers establish
+
+- The Legion's instantaneous value matches the upstream Windows
+  [Dell trace](../evidence/analysis/nvml-rm-fallback-comparison-2026-11-07.md#more-records-in-the-instantaneous-response-and-a-short-load-test)
+  to the milliwatt. The [candidate graph](../evidence/analysis/vbios-power-sense-comparison-2026-11-07.md#candidate-control-policy-and-measured-channel-graph)
+  on that machine gives 746,573 + 6,100 = 752,673. The Windows trace also
+  contains 752,672 and 752,673 for the average. A repeated cross-platform
+  pattern makes a Linux display bug unlikely. The Linux observations provide
+  no per-channel identities or proof of ADC saturation, a failed component,
+  or which firmware stage generated the value.
+- NVIDIA exposes shared [average and instantaneous fields in mW](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/common/sdk/nvidia/inc/class/cl00de.h#L270-L299)
+  and [links shared memory to the GSP](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/nvidia/src/kernel/gpu/gpu_user_shared_data.c#L321-L340).
+  These structures cannot prove which path this NVML build used. NVIDIA-SMI,
+  the toolkit, the independent C program and the energy counter can all agree
+  while the underlying feedback is wrong.
+- Another sample returned PowerMizer Adaptive, enforced/default/range calls
+  successful at 55/80/1–130 W, legacy limit query and field 192 unsupported,
+  and [recovery action](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/nvidia/src/kernel/gpu/gpu.c#L7492-L7580)
+  None. That last field provides no sensor validation. The reported value
+  exceeds **every** available ceiling. Even a restored AC budget by itself
+  could leave power capping active. No change to limits or clocks is justified.
+
+## Recovery alternatives checked
+
+| Candidate | Evidence and decision |
+| --- | --- |
+| Stale source after resume | Reproduced a possible cause in software. Test actual AC notifications and NVIDIA's response together before considering changes. A correct source alone would leave the wattage question open. |
+| Adapter or EC | Actual charging supports external power. The label, connector and correct rating for the specific machine still need confirmation. The lack of an undersized report cannot rule out a supply fault. No EC commands, battery mode or profile changes. |
+| Dynamic Boost controller | [NVIDIA documents separate AC and DC requirements](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/dynamicboost.html). The [DC table request](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/nvidia/src/kernel/rmapi/client_resource.c#L3748-L3782) can fail independently. An unbound NPCF device does not imply an absent interface because [the driver uses its ACPI pathname](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/kernel-open/nvidia/nv-acpi.c#L785-L798). Host Dynamic Boost support is reported, but active policy is unverified. |
+| Restarting or disabling `nvidia-powerd` | [One report](https://github.com/CachyOS/CachyOS-Settings/issues/203) combines disabling the service with reboot or driver reload on a different 82JU/3070. [Another](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1344) has DC errors but reaches 1935 MHz with about 55 W measured draw. Our 55 W is a limit. A restart [helped a different AC policy issue](https://forums.developer.nvidia.com/t/rtx-4050-laptop-stuck-in-p3-low-power-cap-when-ac-is-plugged-in-during-gpu-load-restarting-nvidia-powerd-fixes-it/375678) and [failed on a frozen 588 W case](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1237). [Closing a client that updated TGP](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/nvidia/src/kernel/gpu/subdevice/subdevice.c#L139-L171) can unset the Dynamic Boost limit. No guarantee of restoring its prior state, so leave the service alone. |
+| Driver change | The [620.85.02 public diff](https://github.com/NVIDIA/open-gpu-kernel-modules/compare/620.73.04...620.85.02) leaves the reviewed notification, resume and forwarding logic unchanged. Closed components remain unknown. No update, driver reload or reset attempted. |
+| New Windows release | [v3.0.0](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/releases/tag/v3.0.0), commit `8ff8f0d608daa63a9804d97da7d8da794a4604f5`, still [alters class-5 feedback](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/blob/v3.0.0/nv-210mhz-toolkit/src/core/vbios_patch.c#L86-L186) and [uses the Windows registry](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/blob/v3.0.0/nv-210mhz-toolkit/src/win32/win_gpu.c#L139-L146). This fails the protection requirements. Retain the approved v2.2.0 baseline. |
+
+## Preparing a controlled observation
+
+The lead verified **unprivileged** access to two different event streams.
+The temporary probes were independent of the application. They made no
+changes to the adapter, driver configuration, firmware or services.
+
+- Linux [`acpi_event`](https://github.com/torvalds/linux/blob/v7.3/drivers/acpi/event.c#L49-L137)
+  exposed `acpi_mc_group`. A passive Generic Netlink subscription succeeded.
+  Filter kernel messages to class `ac_adapter` and device `ACPI0003:00`
+  (ADP0). The [AC driver](https://github.com/torvalds/linux/blob/v7.3/drivers/acpi/ac.c#L108-L138)
+  emits the event type and its own state sample. This can distinguish 0x01
+  from 0x80 on ADP0. It cannot show NVIDIA's selected handle or cache.
+- [`nvmlDeviceGetSupportedEventTypes`](https://docs.nvidia.com/deploy/nvml-api/620/api/group__nvmlEvents.html)
+  returned `0xf19c`, including [`nvmlEventTypePowerSourceChange`](https://docs.nvidia.com/deploy/nvml-api/620/api/group__nvmlEventType.html)
+  (bit 0x80, unrelated to the ACPI event number). Registration succeeded.
+  A one-second wait returned 10, the expected timeout at idle. The event
+  set was freed. Requery the source after any event. The [RM forwarding
+  code](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/620.73.04/src/nvidia/src/kernel/gpu/perf/kern_perf_pwr.c#L321-L345)
+  can notify clients even after an RPC error. The notification alone cannot
+  certify the physical RM accepted a change.
+- A four-second combined check recorded four idle samples, with no observed
+  transition. ADP0 stayed online, NVML Battery, 752,673 mW instantaneous,
+  55 W enforced, mask 4 and 37 °C. Synthetic decoder checks covered event
+  types 0x00, 0x01 and 0x80, truncated and malformed lengths, wrong family,
+  missing terminators and unrelated devices. Real event delivery remains
+  untested. The counters and status queries are sequential.
+
+### Next decision requires the owner
+
+Keep AC connected until the owner approves and a bounded capture is ready.
+First confirm the correct Lenovo adapter rating and connector, saved work,
+adequate charge, a healthy battery, stable idle and the same already-active
+device. Skip the test if any of these are uncertain. A source change can
+briefly affect display brightness, charging and performance. Reconnect the
+same supply if safe. Stop on any unexpected behavior, heat, brake or thermal
+event. No stress workload, suspend, reset or privilege is needed.
+
+During **one** ordinary owner-operated AC → battery → AC cycle while awake,
+record at most 60 seconds. Use a common monotonic timeline for the two event
+streams, ADP0, BAT0 rate, NVML source, enforced limit, raw average and
+instantaneous power, clocks, utilization, temperature and event mask. Sample
+about once per second and again on GPU source events. Record receipt times
+and allow for reporting latency. Existing idle history cannot test direction
+or propagation. Do not synthesize notifications.
+
+- If ADP0 fails to follow the physical change, stop and investigate the
+  adapter, connector and platform with Lenovo.
+- If ADP0 follows both edges but NVML stays on Battery, compare event types
+  and notification delivery. Two 0x80 adapter events make simple duplicate
+  suppression less convincing if both reach NVIDIA with the expected values.
+  Investigating the firmware namespace would need separate authorization.
+- If NVIDIA returns to AC while the watts remain frozen, pursue the telemetry
+  fault separately with the redacted trace. Preserve all limits.
+- If both improve, check persistence, normal idle return and later throughput
+  under separately agreed ordinary use before calling the GPU recovered.
+  No workload has been tested on this host in Phase 2.
+
+**Decision** — No intervention has established safe recovery or rollback.
+The port remains partial and all GPU modification paths remain blocked.
