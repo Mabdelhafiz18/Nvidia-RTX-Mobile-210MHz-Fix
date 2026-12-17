@@ -104,10 +104,34 @@ Full step-by-step guides: [Toolkit README](dell-210mhz-toolkit/README.md) • [G
 | **Dell G15 5510** *(live)* | RTX 3060 (`GA106`, `10DE:2520`, Subsys `1028:0A64`) | `610.62` | `752.7 W / 210 MHz` → **`1,800–1,852 MHz`** (`1,993` Steel Nomad, `77 °C` peak) |
 | **Hansung TFG5577XG** *(live)* | RTX 3070 (`GA104`, `10DE:249D`, Subsys `1D05:1113`) | `621.24` | [`624 W / 210 MHz`](evidence/screenshots/community/hansung-tfg5577xg-rtx3070/01-diagnose-before-624w.png) → [**`1,710 MHz @ 850 mV`**](evidence/screenshots/community/hansung-tfg5577xg-rtx3070/02-gpuz-after-1710mhz-850mv.png) (`70.7 °C` GPU) |
 | **ASUS TUF F17 (`FX706HEB`)** *(live)* | RTX 3050 Ti (`GA107`, `10DE:25A0`, Subsys `1043:142C`) | `576.80` | `752.7 W / 210–308 MHz` → **`1,800 MHz @ 850 mV`** |
+| **Lenovo Legion 5 Pro (`82JQ`)** *(live, Linux)* | RTX 3060 (`GA106M`, `10DE:2560`, Subsys `17AA:3A80`) | `620.73.04` *(Fedora 45 `nvidia-open`)* | `752.7 W / 210 MHz` → **`1,747–1,875 MHz` @ full `130 W` TGP** (`56.2 °C`, `0 Xid`, Secure Boot & SELinux on) |
 | **Offline `build-offline` (`14/14`)** | Dell, ASUS, HP, MSI (`1660 Ti`, `2060–2080`, `3050–3080`) | — | All 14 reference Mobile VBIOS & dual-bank SPI `.rom` images verified `<= 512 KiB` |
 
 - **Live `v2.1+` wattage verification (`Dell G15 5510`, Driver `610.62`):** **`24.8 W`** idle (`13.1 W` Chip + `11.7 W` `PWR_SRC`) → **`62.7–72.1 W`** gaming (`850 mV`, `71 °C`) → **`125.9–130.6 W` (`140.15 W` peak)** stock Dynamic Boost modulation without dropping back to `210 MHz`.
 - **Related diagnosis (Issue #1):** **ASUS TUF F15 (`FX506HCB`, RTX 3050 `GA107`)** matched the identical `752.673 W` / `22.715 V` broken rail fault while retaining live `NVVDD` telemetry.
+
+---
+
+## Linux Support (`x86_64`)
+
+The native C11 port (`Makefile` + [`dell-210mhz-toolkit/build_linux.sh`](dell-210mhz-toolkit/build_linux.sh)) has zero third-party runtime dependencies:
+
+| Scope | Supported Linux Distributions | Notes |
+| :--- | :--- | :--- |
+| **CLI tools (`diagnose`, `build-offline`, `ab-clean-curve`)** | **Any `x86_64` Linux** *(Fedora, Ubuntu, Debian, Arch, Pop!_OS, Mint, CachyOS, Nobara, openSUSE, …)* | Needs only `gcc` + `make` (`python3` for tests). Verified on Fedora 45 and Ubuntu CI. |
+| **In-memory `apply` / `rollback` (via [`nvbios`](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader))** | **Fedora / Nobara** (`dnf5`/`dnf4`, `dracut`, `fedora-bls`) · **Ubuntu / Debian / Pop!_OS / Mint** (`apt`, `grub`/`systemd-boot`, `initramfs-tools`) · **Arch / CachyOS / EndeavourOS / Manjaro** (`pacman`, `grub`/`systemd-boot`/`uki`, `mkinitcpio`) | Live-verified up to full **`130 W` TGP** on Fedora 45 with **Secure Boot Enabled** and **SELinux Enforcing**, using a separate GRUB fallback entry (zero SPI flashing). |
+
+**Linux requirements for live `apply`:**
+1. **NVIDIA Open Kernel Module (`nvidia-open`, `615.x` / `620.x+`)** — the closed-source proprietary module cannot be patched for in-memory GSP loading.
+2. **Your GPU's full stock VBIOS dump** (`~560–610 KiB`, dumped via Windows NVAPI / GPU-Z / `nvflash` — Linux `/sys/bus/pci/devices/.../rom` truncates Ampere ROMs at `~154 KiB`).
+3. **Standard (non-immutable) `x86_64` Linux** (immutable distros like Silverblue/Bazzite/SteamOS do not support local out-of-tree kernel module builds out of the box).
+
+```bash
+./dell-210mhz-toolkit/build_linux.sh   # build + all 6 test suites + gcc -fanalyzer
+./build/dell-nv-210mhz-fix             # interactive menu (1: diagnose, 2/6: apply, 3: rollback)
+```
+
+Full setup, Secure Boot MOK signing, DNF5 auto-rebuild hooks, and benchmark details: **[Linux Guide](docs/linux.md)** · **[Feature Parity](docs/linux-feature-parity.md)**.
 
 ---
 
@@ -131,7 +155,9 @@ Use default **v2.2 Live Telemetry** so GPU-Z wattage and stock TGP/Dynamic Boost
 
 | Location | What's Inside |
 | :--- | :--- |
-| [`dell-210mhz-toolkit/`](dell-210mhz-toolkit/README.md) | Standalone executables (`dell-nv-210mhz-fix.exe`, `ab-clean-curve.exe`), C11 source (`build.ps1`), and user guides. |
+| [`dell-210mhz-toolkit/`](dell-210mhz-toolkit/README.md) | Standalone Windows executables, shared C11 source (`build.ps1`, `build_linux.sh`), and user guides. |
+| [`docs/linux.md`](docs/linux.md) | Native Linux guide, supported distros, Secure Boot / `nvbios` workflow, and [feature parity](docs/linux-feature-parity.md). |
+| [`tests/`](tests) | Automated Linux C11 & Python test suites (`make test`, offline golden SHA-256 parity, mock NVML & `nvbios`). |
 | [`evidence/INVESTIGATION-README.md`](evidence/INVESTIGATION-README.md) | **Archived previous README** (full investigation summary, legacy `GPU-Slope-Switch.cmd` instructions, and v1 `6.1 W` screenshots). |
 | [`RTX-Mobile-P8-Lock-Writeup.md`](RTX-Mobile-P8-Lock-Writeup.md) | Deep-dive technical diagnosis and reverse-engineering write-up. |
 | [`evidence/`](evidence/README.md) | Raw VBIOS captures, kernel/NVML debugging logs, benchmarks, and highlight screenshots. |

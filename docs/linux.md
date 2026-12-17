@@ -14,22 +14,47 @@ not use the historical Windows scripts or example ROMs on your laptop.
 See [Phase 2](linux-phase-2-recovery.md) for the raw idle measurements,
 source-event tests and driver audit.
 
-## Fedora 45 x86_64
+## Supported Linux Distributions & Build
 
-From the repository root, check prerequisites and install only missing packages.
+### Compatibility
 
-```fish
-rpm -q gcc make glibc-devel python3
+- **CLI tools (`diagnose`, `build-offline`, `ab-clean-curve`):** Work on **any `x86_64` Linux distribution** with `gcc` and `make` (`python3` for tests). Verified on Fedora 45 (GCC 16) and Ubuntu CI (GCC 15).
+- **In-memory `apply` / `rollback` (via `nvidia-linux-vbios-vix-loader` / `nvbios`):**
+  - **Fedora / Nobara:** `dnf5` / `dnf4`, `dracut`, `fedora-bls` *(live-verified on Fedora 45 with Secure Boot & SELinux enabled)*
+  - **Ubuntu / Debian / Pop!_OS / Linux Mint:** `apt`, `initramfs-tools`, `grub` / `systemd-boot`
+  - **Arch / CachyOS / EndeavourOS / Manjaro:** `pacman`, `mkinitcpio`, `grub` / `systemd-boot` / `uki`
+- **Requirements for live `apply`:**
+  1. **NVIDIA Open Kernel Module (`nvidia-open`, `615.x` / `620.x+`)** — the closed-source proprietary module cannot be patched to accept an in-memory GSP VBIOS override.
+  2. **Supported GPU (`RTX 30` Ampere or `RTX 20 / GTX 1660 Ti` Turing Mobile)** + **full stock VBIOS dump** (`~560–610 KiB`, not Linux `sysfs rom`).
+  3. **Standard (non-immutable) `x86_64` Linux** (immutable OS images such as Silverblue/Bazzite/SteamOS are not directly supported).
+
+### Install prerequisites & build
+
+```bash
+# Fedora / Nobara
 sudo dnf install gcc make glibc-devel python3
-make
-make test
+
+# Ubuntu / Debian / Pop!_OS / Mint
+sudo apt install gcc make libc6-dev python3
+
+# Arch / CachyOS / EndeavourOS
+sudo pacman -S gcc make python
 ```
 
-Python runs tests only. Use a recent GCC supporting `-fhardened`. On an existing
-RPM Fusion driver installation, check `rpm -q xorg-x11-drv-nvidia-cuda-libs`
-for NVML and `rpm -q xorg-x11-drv-nvidia-cuda` for optional NVIDIA-SMI.
-The programs need no CUDA toolkit, X11, root access or background service.
-Do not change a working driver, Secure Boot or SELinux to run them.
+Then from the repository root:
+
+```bash
+make
+make test
+# Or run the full verification script (mirrors Windows build.ps1 + gcc -fanalyzer):
+./dell-210mhz-toolkit/build_linux.sh
+```
+
+Python runs tests only. On an existing Fedora RPM Fusion driver installation,
+check `rpm -q xorg-x11-drv-nvidia-cuda-libs` for NVML and
+`rpm -q xorg-x11-drv-nvidia-cuda` for optional `nvidia-smi`.
+Diagnosis and offline builds need no CUDA toolkit, X11, root access, or
+background service. Do not disable Secure Boot or SELinux.
 
 ```fish
 ./build/dell-nv-210mhz-fix
