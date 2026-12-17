@@ -314,7 +314,7 @@ int dry_run_patch_vbios(
         return 0;
     }
     if (!analyze_vbios(patched, patched_len, &post, err, sizeof(err)) || post.already_patched == 0) {
-        snprintf(out->err, sizeof(out->err), "Post-patch re-analysis failed (%s)",
+        snprintf(out->err, sizeof(out->err), "Post-patch re-analysis failed (%.200s)",
                  err[0] ? err : "not detected as patched");
         free(patched);
         return 0;
