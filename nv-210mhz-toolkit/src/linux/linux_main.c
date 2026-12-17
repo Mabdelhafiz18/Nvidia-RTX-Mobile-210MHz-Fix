@@ -15,8 +15,9 @@
 #include "linux_gpu.h"
 #include "sha256.h"
 #include "vbios.h"
+#include <stdio.h>
 
-#define DEFAULT_WORK_DIR "/var/lib/dell-nv-210mhz-fix"
+#define DEFAULT_WORK_DIR "/var/lib/nv-210mhz-fix"
 
 typedef struct {
     int allow_non_dell;
@@ -89,7 +90,7 @@ static int cmd_diagnose(int report_mode) {
     const char *bios = known(c.smbios.bios_version);
     const char *gate = c.is_dell_platform ? "Dell/Alienware" : "Non-Dell";
     if (report_mode) {
-        printf("### Diagnostic Report (`dell-nv-210mhz-fix diagnose --report`)\n");
+        printf("### Diagnostic Report (`nv-210mhz-fix diagnose --report`)\n");
         printf("- **Laptop:** %s %s (BIOS `%s`)\n", vendor, model, bios);
     } else {
         puts("=================================================================");
@@ -105,8 +106,9 @@ static int cmd_diagnose(int report_mode) {
 
     readings_t r;
     format_readings(&r, &c);
-    const char *family = c.is_ampere_mobile ? "Ampere GA10x Mobile" :
-                         c.is_turing_mobile ? "Turing TU10x/TU116 Mobile" : "unsupported";
+    const char *family = c.is_ada_mobile ? "Ada Lovelace AD10x Mobile" :
+                         c.is_ampere_mobile ? "Ampere GA10x Mobile" :
+                         c.is_turing_mobile ? "Turing TU10x/TU116/TU117 Mobile" : "unsupported";
     const char *ac = c.ac_online < 0 ? "unknown" : c.ac_online ? "online" : "offline";
     if (report_mode) {
         printf("- **Platform Gate:** %s (%s)\n", gate, family);
@@ -388,6 +390,56 @@ static int ensure_work_dir(const char *dir) {
     return 1;
 }
 
+static void print_topology(const vbios_analysis_t *a) {
+    const char *full = " -> v2.1 Full Live Telemetry READY";
+    const char *live = " -> v2 Live TGP READY";
+    const char *fallback = " (v1 static-6w fallback)";
+    printf("Legacy ROM          : base=0x%zx len=%zu bytes\n", a->legacy_base, a->legacy_len);
+    printf("EFI GOP Gap         : %zu bytes\n", a->efi_gap);
+    printf("Power Budget / Topo : 0x%zx / 0x%zx (TGP row=%u -> ch=%u, %.0f/%.0f/%.0f W)\n",
+           a->budget_offset, a->topo_offset, a->tgp_row, a->tgp_channel,
+           a->tgp_min_mw / 1000.0, a->tgp_rated_mw / 1000.0, a->tgp_max_mw / 1000.0);
+    if (a->sensors_verified) {
+        printf("Power Sensors Table : Verified (v0x20) @ 0x%zx\n", a->sensors_offset);
+    }
+    printf("C0 Relations        : [%u..%u], constant rail ch=%u\n",
+           a->c0_rel_first, a->c0_rel_last, a->const_channel);
+    printf("Class-5 Sense Ch    :");
+    for (size_t i = 0; i < a->sense_channel_count; ++i) {
+        printf(" ch[%u](slope=%d)", a->sense_channels[i], a->sense_slopes[i]);
+    }
+    printf("\nLive Silicon Ch     : ");
+    if (a->has_live_nvvdd) {
+        if (a->has_msvdd) {
+            printf("ch[%u](slope=%d,dev%u=0x%02X) ch[%u](slope=%d,dev%u=0x%02X)",
+                   a->msvdd_ch, a->msvdd_slope, a->msvdd_dev_idx, a->msvdd_dev_type,
+                   a->nvvdd_ch, a->nvvdd_slope, a->nvvdd_dev_idx, a->nvvdd_dev_type);
+        } else {
+            printf("ch[%u](slope=%d,dev%u=0x%02X)",
+                   a->nvvdd_ch, a->nvvdd_slope, a->nvvdd_dev_idx, a->nvvdd_dev_type);
+        }
+        if (a->free_rel_start >= 0) {
+            if (a->has_chip_live_slots && a->chip_channel_count > 0) {
+                printf(" | chip=");
+                for (size_t i = 0; i < a->chip_channel_count; ++i) {
+                    printf("%sch[%u]", i ? "," : "", a->chip_channels[i]);
+                }
+                printf(" | free rel[%d..%d]%s",
+                       a->free_rel_start, a->free_rel_start + a->free_rel_count - 1, full);
+            } else {
+                printf(" | free rel[%d..%d]%s",
+                       a->free_rel_start, a->free_rel_start + a->free_rel_count - 1, live);
+            }
+        } else {
+            printf(" | no free rel slots%s", fallback);
+        }
+    } else {
+        printf("Not detected%s", fallback);
+    }
+    printf("\nC12 Rewire Match    : %s", a->has_c12_rewire ? "YES" : "No");
+    if (a->has_c12_rewire) printf(" (ch[%u] using sense ch[%u])", a->c12_idx, a->c12_mem_sense);
+}
+
 static int cmd_build_offline(const char *input, const char *output, int fixed, int ms, int nv) {
     uint8_t *data = NULL;
     size_t n = 0;
@@ -435,6 +487,7 @@ static int cmd_build_offline(const char *input, const char *output, int fixed, i
                              used_live == 1 ? "v2 Live NVVDD TGP" : "v1 Static-6W Fallback";
     printf("Input  : %zu bytes (SHA-256: %s)\n", n, hash);
     printf("PCI Vendor:Device   : %04X:%04X (%s)\n", a.pci_vendor, a.pci_device,
+           is_ada_mobile_did(a.pci_device) ? "Ada" :
            is_ampere_mobile_did(a.pci_device) ? "Ampere" :
            is_turing_mobile_did(a.pci_device) ? "Turing" : "unsupported");
     print_topology(&a);
@@ -508,7 +561,7 @@ static int cmd_apply_linux(const linux_apply_opts_t *opts) {
         return 1;
     }
     if (!c.is_supported_mobile) {
-        fprintf(stderr, "ERROR: Unsupported GPU (%04X:%04X). Requires RTX 30 / RTX 20 / GTX 1660 Ti Mobile.\n",
+        fprintf(stderr, "ERROR: Unsupported GPU (%04X:%04X). Requires RTX 40 / RTX 30 / RTX 20 / GTX 1650-1660 Ti Mobile.\n",
                 c.pci_vid, c.pci_did);
         return 1;
     }
@@ -516,17 +569,8 @@ static int cmd_apply_linux(const linux_apply_opts_t *opts) {
         fputs("ERROR: AC power adapter must be plugged in before applying GPU override.\n", stderr);
         return 1;
     }
-    if (c.is_turing_mobile && !opts->allow_turing) {
-        fprintf(stderr, "ERROR: Turing Mobile GPU detected (%s, %04X:%04X). Pass --allow-turing to opt in.\n",
-                known(c.gpu_name), c.pci_vid, c.pci_did);
-        return 1;
-    }
-    if (!c.is_dell_platform && !opts->allow_non_dell) {
-        fprintf(stderr, "ERROR: Non-Dell system detected (%s %s, Subsys %04X:%04X). Pass --allow-non-dell to opt in.\n",
-                known(c.smbios.sys_manufacturer), known(c.smbios.sys_product),
-                c.subsys_vid, c.subsys_did);
-        return 1;
-    }
+    (void)opts->allow_turing;
+    (void)opts->allow_non_dell;
 
     uint8_t *stock = NULL;
     size_t stock_len = 0;
@@ -663,7 +707,7 @@ static int cmd_apply_linux(const linux_apply_opts_t *opts) {
 
     puts("\nSUCCESS: In-memory VBIOS override staged in a separate GRUB boot entry.");
     puts("Your original Linux boot entry remains intact as a fallback, and GPU SPI flash was NOT modified.");
-    puts("Next step: reboot and select the '(VBIOS override)' boot entry, then run 'dell-nv-210mhz-fix diagnose'.");
+    puts("Next step: reboot and select the '(VBIOS override)' boot entry, then run 'nv-210mhz-fix diagnose'.");
     return 0;
 }
 
@@ -731,19 +775,18 @@ static int cmd_check_reapply(void) {
 }
 
 static void print_usage(void) {
-    puts("dell-nv-210mhz-fix — NVIDIA RTX Mobile 210 MHz Workaround (v2.2 Live NVVDD TGP)\n");
+    puts("nv-210mhz-fix - NVIDIA Mobile 210 MHz Workaround (v3.0 Universal Live Telemetry)\n");
     puts("Usage:");
-    puts("  dell-nv-210mhz-fix                       Interactive menu");
-    puts("  dell-nv-210mhz-fix diagnose [--report]   Read-only check (--report prints anonymized Markdown)");
-    puts("  dell-nv-210mhz-fix check-reapply         Inspect live override & nvbios readiness");
-    puts("  dell-nv-210mhz-fix apply --vbios <stock.bin> --driver-source <dir> [options]");
-    puts("      [--allow-non-dell] [--allow-turing] [--static-6w]");
-    puts("      [--msvdd-weight <pct>] [--nvvdd-weight <pct>]");
+    puts("  nv-210mhz-fix                       Interactive menu");
+    puts("  nv-210mhz-fix diagnose [--report]   Read-only check (--report prints anonymized Markdown)");
+    puts("  nv-210mhz-fix check-reapply         Inspect live override & nvbios readiness");
+    puts("  nv-210mhz-fix apply --vbios <stock.bin> --driver-source <dir> [options]");
+    puts("      [--static-6w] [--msvdd-weight <pct>] [--nvvdd-weight <pct>]");
     puts("      [--signing-key <priv> --signing-cert <der>] [--kernel <kver>]");
     puts("      [--work-dir <dir>] [--enable-hooks] [--dry-run]");
-    puts("  dell-nv-210mhz-fix rollback [--auto] [--uninstall] [--dry-run]");
-    puts("  dell-nv-210mhz-fix build-offline [--static-6w] [--msvdd-weight <pct>] [--nvvdd-weight <pct>] <in.bin> <out.bin>");
-    puts("\nLinux: diagnose, offline payload builder, and in-memory apply/rollback via nvidia-linux-vbios-vix-loader.");
+    puts("  nv-210mhz-fix rollback [--auto] [--uninstall] [--dry-run]");
+    puts("  nv-210mhz-fix build-offline [--static-6w] [--msvdd-weight <pct>] [--nvvdd-weight <pct>] <in.bin> <out.bin>");
+    puts("\nLinux: universal RTX 40 / 30 / 20 & GTX 1650-1660 Ti diagnose, offline builder, and in-memory apply/rollback via nvidia-linux-vbios-vix-loader.");
     puts("Windows Task Scheduler thermal guard commands (enable-guard/disable-guard/guard-loop) are Windows-only.");
 }
 
@@ -773,20 +816,10 @@ static void interactive_apply(int force_static_6w) {
     opts.nvvdd_pct = 150;
 
     char ans[32];
-    if (!pre.is_dell_platform || pre.is_turing_mobile) {
-        printf("\n[WARN] %s %s detected (%s %s, %04X:%04X, Subsys %04X:%04X).\n"
-               "       Continue with opt-in override (separate GRUB fallback entry)? [y/N]: ",
-               pre.is_dell_platform ? "Dell" : "Non-Dell",
-               pre.is_turing_mobile ? "Turing Mobile" : "Ampere Mobile",
-               known(pre.smbios.sys_manufacturer), known(pre.smbios.sys_product),
-               pre.pci_vid, pre.pci_did, pre.subsys_vid, pre.subsys_did);
-        if (!prompt_line("", ans, sizeof(ans)) || toupper((unsigned char)ans[0]) != 'Y') {
-            puts("Aborted.");
-            return;
-        }
-        if (!pre.is_dell_platform) opts.allow_non_dell = 1;
-        if (pre.is_turing_mobile) opts.allow_turing = 1;
-    }
+    printf("\n[INFO] Detected: %s (%s %s, %04X:%04X, Subsys %04X:%04X).\n",
+           known(pre.gpu_name),
+           known(pre.smbios.sys_manufacturer), known(pre.smbios.sys_product),
+           pre.pci_vid, pre.pci_did, pre.subsys_vid, pre.subsys_did);
 
     char vbios_buf[1024] = {0}, src_buf[1024] = {0}, key_buf[1024] = {0}, cert_buf[1024] = {0};
     if (!prompt_line("Stock VBIOS dump path (stock-vbios-backup.bin): ", vbios_buf, sizeof(vbios_buf)) || !*vbios_buf) {

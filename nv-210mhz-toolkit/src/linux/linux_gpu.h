@@ -11,7 +11,7 @@ typedef struct {
     char gpu_name[128], vbios_ver[128], driver_ver[128];
     char bdf[16], runtime_status[32], power_source[32], status[128];
     uint16_t pci_vid, pci_did, subsys_vid, subsys_did;
-    int is_dell_platform, is_ampere_mobile, is_turing_mobile, is_supported_mobile;
+    int is_dell_platform, is_ampere_mobile, is_turing_mobile, is_ada_mobile, is_supported_mobile;
     int ac_online; /* -1 = unknown */
     int nvml_ok;
     int vbios_override_active;

@@ -65,9 +65,9 @@ Diagnosis and offline builds need no CUDA toolkit, X11, root access, or
 background service. Do not disable Secure Boot or SELinux.
 
 ```fish
-./build/dell-nv-210mhz-fix
-./build/dell-nv-210mhz-fix diagnose
-./build/dell-nv-210mhz-fix diagnose --report
+./build/nv-210mhz-fix
+./build/nv-210mhz-fix diagnose
+./build/nv-210mhz-fix diagnose --report
 ```
 
 The first command opens the original menu. Use 1 for diagnosis or Q to exit.
@@ -90,7 +90,7 @@ On a hybrid AMD/RTX 3060 Legion 5 Pro 16ACH6H (`82JQ`, BIOS `GKCN65WW`,
 `7.3.7-300.fc45.x86_64`, Secure Boot Enabled, SELinux Enforcing) and RPM Fusion
 `nvidia-open 620.73.04`:
 
-- **Before override (stock driver):** Both `nvidia-smi` and `dell-nv-210mhz-fix`
+- **Before override (stock driver):** Both `nvidia-smi` and `nv-210mhz-fix`
   reported **752.67 W** frozen at idle, `P8`, `210 / 405 MHz`, `SW Power Cap: ACTIVE`,
   and `55 / 80 / 130 W` enforced/default/max limits (plus Linux AC vs NVML Battery
   disagreement after suspend/resume).
@@ -122,7 +122,7 @@ conclusions.
 
 ## Opt-in Linux workflow (`build-offline`, `apply`, `rollback`)
 
-`dell-nv-210mhz-fix` never flashes GPU SPI storage and always preserves your
+`nv-210mhz-fix` never flashes GPU SPI storage and always preserves your
 distribution's stock GRUB boot entry as an immediate fallback. A Btrfs snapshot
 alone cannot restore running GPU firmware.
 
@@ -138,14 +138,14 @@ exactly one matching NVIDIA legacy PCIR image with a valid 8-bit checksum
 `kgspVbiosOverrideFindLegacy` contract), and writes `<patched.bin>` atomically.
 
 ```fish
-./build/dell-nv-210mhz-fix build-offline ./stock-vbios-backup.bin ./gpu0-patched.bin
+./build/nv-210mhz-fix build-offline ./stock-vbios-backup.bin ./gpu0-patched.bin
 ```
 
 > **Note on dumping stock VBIOS on Linux:** `/sys/bus/pci/devices/<bdf>/rom`
 > on Ampere mobile GPUs exposes only the first ~154 KiB (Legacy + EFI GOP up to
 > `PCIR.indicator = 0x80`) and truncates the NVIDIA power tables that follow EFI
 > GOP. Obtain your full stock VBIOS dump (~560–610 KiB) from Windows NVAPI
-> (`dell-nv-210mhz-fix` backup), GPU-Z, or `nvflash --save` for your exact GPU.
+> (`nv-210mhz-fix` backup), GPU-Z, or `nvflash --save` for your exact GPU.
 
 > **Hardware safety warning:** Like the Windows toolkit, the generated image
 > attenuates `class-5` external current-sense feedback (`4096 -> 32`) and
@@ -164,13 +164,13 @@ and separate GRUB BLS boot entry creation to
 ```fish
 # 1) Preview safely without root (verifies hardware gates, PCI VID:DID match,
 #    patches & verifies the VBIOS payload, and prints the exact nvbios commands):
-./build/dell-nv-210mhz-fix apply \
+./build/nv-210mhz-fix apply \
   --vbios ./stock-vbios-backup.bin \
   --driver-source ./open-gpu-kernel-modules-620.73.04 \
   --allow-non-dell --enable-hooks --dry-run
 
 # 2) Stage & build the separate GRUB '(VBIOS override)' entry (requires root):
-sudo ./build/dell-nv-210mhz-fix apply \
+sudo ./build/nv-210mhz-fix apply \
   --vbios ./stock-vbios-backup.bin \
   --driver-source ./open-gpu-kernel-modules-620.73.04 \
   --signing-key /etc/nvidia-vbios/signing/mok.priv \
@@ -178,11 +178,11 @@ sudo ./build/dell-nv-210mhz-fix apply \
   --allow-non-dell --enable-hooks
 
 # 3) Check live override + nvbios status after rebooting into '(VBIOS override)':
-./build/dell-nv-210mhz-fix diagnose --report
-sudo ./build/dell-nv-210mhz-fix check-reapply
+./build/nv-210mhz-fix diagnose --report
+sudo ./build/nv-210mhz-fix check-reapply
 
 # 4) Roll back at any time (restores normal boot entry; add --uninstall for full removal):
-sudo ./build/dell-nv-210mhz-fix rollback
+sudo ./build/nv-210mhz-fix rollback
 ```
 
 Interactive menu options `2` (`v2.2 Live Telemetry`), `6` (`v1 Static 6W`), and

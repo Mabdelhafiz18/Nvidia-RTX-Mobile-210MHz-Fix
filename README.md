@@ -107,7 +107,8 @@ Full step-by-step guides: [Toolkit README](nv-210mhz-toolkit/README.md) • [Gui
 | **Avell STORM BS** *(Tongfang, live)* | RTX 4050 (`AD107`, `10DE:28A1`, Subsys `1D05:1243`) | `621.47` | `~590 W / 210 MHz` → **`2,370 MHz / 8,001 MHz`** (`8.66–14.12 W` live idle, `800 mV` curve, `--reboot-apply`) |
 | **Dell G15 5510** *(live)* | RTX 3060 (`GA106`, `10DE:2520`, Subsys `1028:0A64`) | `610.62` | `752.7 W / 210 MHz` → **`1,800–1,852 MHz @ 850 mV`** (`1,993` Steel Nomad, `77 °C` peak) |
 | **Hansung TFG5577XG** *(live)* | RTX 3070 (`GA104`, `10DE:249D`, Subsys `1D05:1113`) | `621.24` | [`624 W / 210 MHz`](evidence/screenshots/community/hansung-tfg5577xg-rtx3070/01-diagnose-before-624w.png) → [**`1,710 MHz @ 850 mV`**](evidence/screenshots/community/hansung-tfg5577xg-rtx3070/02-gpuz-after-1710mhz-850mv.png) (`70.7 °C` GPU) |
-| **Monster Tulpar T7 V21.8** *(Tongfang, live)* | RTX 3070 (`GA104`, `10DE:249D`, Subsys `1D05:1147`) | `621.47` | `752.67 W / 210 MHz` → **`1,620 MHz @ 800 mV`** (`7–17 W` idle, `36–55 W` in-game, `68 °C` GPU, `--reboot-apply`) |
+| **Monster Tulpar T7 V21.8** *(Tongfang, live)* | RTX 3070 (`GA104`, `10DE:249D`, Subsys `1D05:1147`) | `621.47` | `752.67 W / 210 MHz` → **`1,620 MHz @ 800 mV`** (`7–17 W` idle, `36–55 W` in-game, `68 °C` GPU, `--reboot-apply`, [Issue #6](https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix/issues/6)) |
+| **MSI GE76 Raider 11UE** *(live)* | RTX 3060 (`GA106`, `10DE:2520`, Subsys `1462:1305`) | `621.47` | `752.67 W / 210 MHz` → **`1,702 MHz`** (`20.73 W` live idle, `--reboot-apply`) |
 | **ASUS TUF F17 (`FX706HEB`)** *(live)* | RTX 3050 Ti (`GA107`, `10DE:25A0`, Subsys `1043:142C`) | `576.80` | `752.7 W / 210–308 MHz` → **`1,800 MHz @ 850 mV`** |
 | **MSI GF63 Thin 11SC** *(live)* | GTX 1650 Max-Q (`TU117M`, `10DE:1F9D`, Subsys `1462:132E`) | `610.74` | `168.7 W / 300 MHz` → **`1,350 MHz` in-game** (`2.6 W` idle, `11.7 W` @ 54% load, `40.8 °C`) |
 | **Lenovo Legion 5 Pro (`82JQ`)** *(live, Linux)* | RTX 3060 (`GA106M`, `10DE:2560`, Subsys `17AA:3A80`) | `620.73.04` *(Fedora 45 `nvidia-open`)* | `752.7 W / 210 MHz` → **`1,747–1,875 MHz` @ full `130 W` TGP** (`56.2 °C`, `0 Xid`, Secure Boot & SELinux on) |
@@ -137,7 +138,7 @@ The native C11 port (`Makefile` + [`nv-210mhz-toolkit/build_linux.sh`](nv-210mhz
   - Any `x86_64` Linux distribution (`glibc >= 2.35`) + installed NVIDIA driver (`libnvidia-ml.so.1` for live telemetry). No root, no CUDA SDK, no X11 required.
 - **Additional requirements for live in-memory `apply` / `rollback`:**
   1. **NVIDIA Open Kernel Module (`nvidia-open`, `615.x` / `620.x+`)** — the closed-source proprietary module cannot be patched for in-memory GSP VBIOS loading.
-  2. **Supported GPU (`RTX 30` Ampere or `RTX 20 / GTX 1660 Ti` Turing Mobile)** + **your GPU's full stock VBIOS dump** (`~560–610 KiB`, dumped via Windows NVAPI / GPU-Z / `nvflash` — Linux `/sys/bus/pci/devices/.../rom` truncates Ampere ROMs at `~154 KiB`).
+  2. **Supported GPU (`RTX 40` Ada, `RTX 30` Ampere, or `RTX 20 / GTX 1650–1660 Ti` Turing Mobile)** + **your GPU's full stock VBIOS dump** (`~560–610 KiB`, dumped via Windows NVAPI / GPU-Z / `nvflash` — Linux `/sys/bus/pci/devices/.../rom` truncates Ampere ROMs at `~154 KiB`).
   3. **Standard (non-immutable) `x86_64` Linux** with kernel headers (`kernel-devel` / `linux-headers`) and [`nvidia-linux-vbios-vix-loader`](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader) (`nvbios`) installed (immutable OS images like Silverblue/Bazzite/SteamOS are not directly supported).
   4. **AC adapter plugged in** and `sudo` privileges (or run `--dry-run` first without `sudo` to verify gates and preview commands).
 
@@ -150,7 +151,7 @@ Download `rtx-mobile-210mhz-fix-linux-x86_64.tar.gz` and `SHA256SUMS.txt` from *
 sha256sum -c SHA256SUMS.txt
 tar -xzf rtx-mobile-210mhz-fix-linux-x86_64.tar.gz
 cd rtx-mobile-210mhz-fix-linux-x86_64
-./dell-nv-210mhz-fix                  # interactive menu (1: diagnose, 2/6: apply, 3: rollback)
+./nv-210mhz-fix                       # interactive menu (1: diagnose, 2/6: apply, 3: rollback)
 ```
 
 **Option B — Build & test from source (3 seconds):**
@@ -160,7 +161,7 @@ git clone https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix.git
 cd Nvidia-RTX-Mobile-210MHz-Fix
 ./nv-210mhz-toolkit/build_linux.sh    # build + all 7 test suites + gcc -fanalyzer
 sudo make install                     # optional: installs to /usr/local/bin (sudo make uninstall to remove)
-dell-nv-210mhz-fix diagnose           # read-only GPU check
+nv-210mhz-fix diagnose                # read-only GPU check
 ```
 
 Full setup, Secure Boot MOK signing, DNF5/apt/pacman update hooks, and benchmark details: **[Linux Guide](docs/linux.md)** · **[Feature Parity](docs/linux-feature-parity.md)**.

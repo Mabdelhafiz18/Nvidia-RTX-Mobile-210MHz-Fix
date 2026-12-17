@@ -228,7 +228,10 @@ int analyze_vbios(const uint8_t *rom, size_t rom_len, vbios_analysis_t *out, cha
         const uint8_t *rec = rom + ch_base + (size_t)ch * ch_sz;
         if (rec[0] != 2) continue;
         uint8_t rf = rec[14], rl = rec[15];
-        if (rf > rl || rl >= rel_cnt) continue;
+        if (rf > rl || rl >= rel_cnt) {
+            snprintf(err, err_sz, "Invalid class-2 channel %u relationship range [%u..%u]", ch, rf, rl);
+            return 0;
+        }
         for (uint8_t r = rf; r <= rl; ++r) {
             const uint8_t *rel = rom + rel_base + (size_t)r * rel_sz;
             uint8_t tch = rel[1];

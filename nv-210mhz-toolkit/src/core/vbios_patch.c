@@ -328,3 +328,58 @@ int dry_run_patch_vbios(
     free(patched);
     return 1;
 }
+
+int verify_gsp_override_payload(
+    const uint8_t *data, size_t size,
+    uint16_t expected_vid, uint16_t expected_did,
+    size_t *out_legacy_offset,
+    char *err, size_t err_sz
+) {
+    if (out_legacy_offset) *out_legacy_offset = 0;
+    if (!data || size < 0x200u || size > MAX_REG_VBIOS_SIZE) {
+        if (err && err_sz) {
+            snprintf(err, err_sz, "Payload size %zu bytes outside 512 B..%u B GSP limit",
+                     size, MAX_REG_VBIOS_SIZE);
+        }
+        return 0;
+    }
+    size_t found = 0, selected = 0;
+    for (size_t off = 0; off + 0x200u <= size; off += 0x200u) {
+        if (data[off] != 0x55u || data[off + 1] != 0xAAu) continue;
+        uint16_t rel = rd_u16(data + off + 0x18u);
+        if (rel > size - off - 0x18u) continue;
+        size_t pcir = off + rel;
+        if (memcmp(data + pcir, "PCIR", 4) != 0 || data[pcir + 0x14u] != 0x00u) continue;
+        uint16_t vid = rd_u16(data + pcir + 4u);
+        uint16_t did = rd_u16(data + pcir + 6u);
+        size_t img_len = (size_t)rd_u16(data + pcir + 0x10u) * 512u;
+        if (vid != expected_vid || did != expected_did) {
+            if (err && err_sz) {
+                snprintf(err, err_sz, "Legacy image PCI ID %04X:%04X does not match %04X:%04X",
+                         vid, did, expected_vid, expected_did);
+            }
+            return 0;
+        }
+        if (img_len == 0 || img_len > size - off || rel > img_len || img_len - rel < 0x18u) {
+            if (err && err_sz) snprintf(err, err_sz, "Invalid legacy image length at 0x%zx", off);
+            return 0;
+        }
+        uint32_t sum = 0;
+        for (size_t j = 0; j < img_len; ++j) sum += data[off + j];
+        if ((sum & 0xFFu) != 0u) {
+            if (err && err_sz) snprintf(err, err_sz, "Legacy image checksum failed at 0x%zx", off);
+            return 0;
+        }
+        selected = off;
+        if (++found > 1u) {
+            if (err && err_sz) snprintf(err, err_sz, "Payload contains multiple legacy PCI images (expected exactly 1)");
+            return 0;
+        }
+    }
+    if (found != 1u) {
+        if (err && err_sz) snprintf(err, err_sz, "Payload contains no valid legacy PCI image");
+        return 0;
+    }
+    if (out_legacy_offset) *out_legacy_offset = selected;
+    return 1;
+}
