@@ -148,7 +148,7 @@ cd rtx-mobile-210mhz-fix-linux-x86_64
 **Option B — Build & test from source (3 seconds):**
 
 ```bash
-git clone https://github.com/Mabdelhafiz18/Nvidia-RTX-Mobile-210MHz-Fix.git
+git clone https://github.com/SimphiweGithub/Nvidia-RTX-Mobile-210MHz-Fix.git
 cd Nvidia-RTX-Mobile-210MHz-Fix
 ./dell-210mhz-toolkit/build_linux.sh  # build + all 6 test suites + gcc -fanalyzer
 sudo make install                     # optional: installs to /usr/local/bin (sudo make uninstall to remove)

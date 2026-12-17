@@ -1,9 +1,9 @@
 # Phase 2 — GPU recovery evidence
 
-**2026-12-17 · Recovery unverified.** The [Linux port](linux.md) remains
-read-only on hardware. The [previous investigation](linux-port-analysis.md)
-describes the
-earlier measurements, excluded workarounds and acceptance criteria.
+**2026-12-17 · Stock-driver Phase 2 audit (resolved in Phase 3 below).**
+The [previous investigation](linux-port-analysis.md) describes the earlier
+measurements, excluded workarounds and acceptance criteria; see the
+[Linux guide](linux.md) for current usage and verified recovery results.
 
 ## Starting conditions
 

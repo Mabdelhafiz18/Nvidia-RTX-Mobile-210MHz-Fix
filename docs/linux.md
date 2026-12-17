@@ -227,7 +227,7 @@ place until atomic exchange. If verification fails, preserve the backup and
 source for inspection. A leftover staging directory is not a valid backup.
 No live profile or GPU setting is restored.
 
-[Feature matrix](linux-feature-parity.md)
+[Feature matrix](linux-feature-parity.md) · [Phase 2 evidence](linux-phase-2-recovery.md)
 
 ## Verification record
 
