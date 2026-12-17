@@ -28,11 +28,21 @@ test-cli: $(BUILD)/mock_cli
 $(BUILD)/mock_cli: $(SRC)/linux_main.c tests/mock_context.c $(CORE) $(SRC)/linux_gpu.h $(SRC)/cli.h | $(BUILD)
 	$(COMPILE) -DDELL_NV_TEST_MODE $(filter %.c,$^) $(LDFLAGS) -o $@
 
-.PHONY: all test test-gpu test-offline-parity test-live
+.PHONY: all test test-gpu test-offline-parity test-live install uninstall
+PREFIX ?= /usr/local
+BINDIR ?= $(PREFIX)/bin
+
 all: $(BUILD)/dell-nv-210mhz-fix $(BUILD)/ab-clean-curve
 
 $(BUILD)/dell-nv-210mhz-fix: $(SRC)/linux_main.c $(SRC)/linux_gpu.c $(CORE) $(SRC)/linux_gpu.h $(SRC)/cli.h | $(BUILD)
 	$(COMPILE) $(filter %.c,$^) $(LDFLAGS) -ldl -o $@
+
+install: all
+	install -Dm755 $(BUILD)/dell-nv-210mhz-fix $(DESTDIR)$(BINDIR)/dell-nv-210mhz-fix
+	install -Dm755 $(BUILD)/ab-clean-curve $(DESTDIR)$(BINDIR)/ab-clean-curve
+
+uninstall:
+	rm -f $(DESTDIR)$(BINDIR)/dell-nv-210mhz-fix $(DESTDIR)$(BINDIR)/ab-clean-curve
 
 test: all test-portable test-cli test-gpu test-profiles test-offline-parity
 

@@ -48,7 +48,15 @@ make
 make test
 # Or run the full verification script (mirrors Windows build.ps1 + gcc -fanalyzer):
 ./dell-210mhz-toolkit/build_linux.sh
+# Optional system-wide install / removal (/usr/local/bin):
+sudo make install
+sudo make uninstall
 ```
+
+Alternatively, download the prebuilt portable tarball
+`rtx-mobile-210mhz-fix-linux-x86_64.tar.gz` (built on `ubuntu-22.04` / `glibc 2.35`
+for forward compatibility across Fedora, CachyOS/Arch, Ubuntu 22.04+, Debian 12+,
+and derivatives) and verify it with `sha256sum -c SHA256SUMS.txt`.
 
 Python runs tests only. On an existing Fedora RPM Fusion driver installation,
 check `rpm -q xorg-x11-drv-nvidia-cuda-libs` for NVML and

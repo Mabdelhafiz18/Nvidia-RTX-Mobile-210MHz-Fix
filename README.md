@@ -114,24 +114,48 @@ Full step-by-step guides: [Toolkit README](dell-210mhz-toolkit/README.md) • [G
 
 ## Linux Support (`x86_64`)
 
-The native C11 port (`Makefile` + [`dell-210mhz-toolkit/build_linux.sh`](dell-210mhz-toolkit/build_linux.sh)) has zero third-party runtime dependencies:
+The native C11 port (`Makefile` + [`dell-210mhz-toolkit/build_linux.sh`](dell-210mhz-toolkit/build_linux.sh)) has zero third-party runtime dependencies — only standard `libc` and `libm` (`libnvidia-ml.so.1` is loaded dynamically via `dlopen`).
+
+### Compatibility Matrix
 
 | Scope | Supported Linux Distributions | Notes |
 | :--- | :--- | :--- |
-| **CLI tools (`diagnose`, `build-offline`, `ab-clean-curve`)** | **Any `x86_64` Linux** *(Fedora, Ubuntu, Debian, Arch, Pop!_OS, Mint, CachyOS, Nobara, openSUSE, …)* | Needs only `gcc` + `make` (`python3` for tests). Verified on Fedora 45 and Ubuntu CI. |
+| **CLI tools (`diagnose`, `build-offline`, `ab-clean-curve`)** | **Any `x86_64` Linux (`glibc >= 2.35`)** *(Fedora, Ubuntu 22.04+, Debian 12+, Arch, CachyOS, Pop!_OS, Mint, Nobara, openSUSE, …)* | Standalone portable binaries built on `ubuntu-22.04` (`glibc 2.35`), or compile from source with `gcc` + `make`. |
 | **In-memory `apply` / `rollback` (via [`nvbios`](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader))** | **Fedora / Nobara** (`dnf5`/`dnf4`, `dracut`, `fedora-bls`) · **Ubuntu / Debian / Pop!_OS / Mint** (`apt`, `grub`/`systemd-boot`, `initramfs-tools`) · **Arch / CachyOS / EndeavourOS / Manjaro** (`pacman`, `grub`/`systemd-boot`/`uki`, `mkinitcpio`) | Live-verified up to full **`130 W` TGP** on Fedora 45 with **Secure Boot Enabled** and **SELinux Enforcing**, using a separate GRUB fallback entry (zero SPI flashing). |
 
-**Linux requirements for live `apply`:**
-1. **NVIDIA Open Kernel Module (`nvidia-open`, `615.x` / `620.x+`)** — the closed-source proprietary module cannot be patched for in-memory GSP loading.
-2. **Your GPU's full stock VBIOS dump** (`~560–610 KiB`, dumped via Windows NVAPI / GPU-Z / `nvflash` — Linux `/sys/bus/pci/devices/.../rom` truncates Ampere ROMs at `~154 KiB`).
-3. **Standard (non-immutable) `x86_64` Linux** (immutable distros like Silverblue/Bazzite/SteamOS do not support local out-of-tree kernel module builds out of the box).
+### Requirements Before Running on Linux
+
+- **For `diagnose`, `build-offline`, and `ab-clean-curve`:**
+  - Any `x86_64` Linux distribution (`glibc >= 2.35`) + installed NVIDIA driver (`libnvidia-ml.so.1` for live telemetry). No root, no CUDA SDK, no X11 required.
+- **Additional requirements for live in-memory `apply` / `rollback`:**
+  1. **NVIDIA Open Kernel Module (`nvidia-open`, `615.x` / `620.x+`)** — the closed-source proprietary module cannot be patched for in-memory GSP VBIOS loading.
+  2. **Supported GPU (`RTX 30` Ampere or `RTX 20 / GTX 1660 Ti` Turing Mobile)** + **your GPU's full stock VBIOS dump** (`~560–610 KiB`, dumped via Windows NVAPI / GPU-Z / `nvflash` — Linux `/sys/bus/pci/devices/.../rom` truncates Ampere ROMs at `~154 KiB`).
+  3. **Standard (non-immutable) `x86_64` Linux** with kernel headers (`kernel-devel` / `linux-headers`) and [`nvidia-linux-vbios-vix-loader`](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader) (`nvbios`) installed (immutable OS images like Silverblue/Bazzite/SteamOS are not directly supported).
+  4. **AC adapter plugged in** and `sudo` privileges (or run `--dry-run` first without `sudo` to verify gates and preview commands).
+
+### Linux Quick Start
+
+**Option A — Download prebuilt portable binary (no compiler needed, like Windows `.exe`):**
+Download `rtx-mobile-210mhz-fix-linux-x86_64.tar.gz` and `SHA256SUMS.txt` from **[Releases](../../releases)** (or the latest Linux CI artifact):
 
 ```bash
-./dell-210mhz-toolkit/build_linux.sh   # build + all 6 test suites + gcc -fanalyzer
-./build/dell-nv-210mhz-fix             # interactive menu (1: diagnose, 2/6: apply, 3: rollback)
+sha256sum -c SHA256SUMS.txt
+tar -xzf rtx-mobile-210mhz-fix-linux-x86_64.tar.gz
+cd rtx-mobile-210mhz-fix-linux-x86_64
+./dell-nv-210mhz-fix                  # interactive menu (1: diagnose, 2/6: apply, 3: rollback)
 ```
 
-Full setup, Secure Boot MOK signing, DNF5 auto-rebuild hooks, and benchmark details: **[Linux Guide](docs/linux.md)** · **[Feature Parity](docs/linux-feature-parity.md)**.
+**Option B — Build & test from source (3 seconds):**
+
+```bash
+git clone https://github.com/Mabdelhafiz18/Nvidia-RTX-Mobile-210MHz-Fix.git
+cd Nvidia-RTX-Mobile-210MHz-Fix
+./dell-210mhz-toolkit/build_linux.sh  # build + all 6 test suites + gcc -fanalyzer
+sudo make install                     # optional: installs to /usr/local/bin (sudo make uninstall to remove)
+dell-nv-210mhz-fix diagnose           # read-only GPU check
+```
+
+Full setup, Secure Boot MOK signing, DNF5/apt/pacman update hooks, and benchmark details: **[Linux Guide](docs/linux.md)** · **[Feature Parity](docs/linux-feature-parity.md)**.
 
 ---
 
