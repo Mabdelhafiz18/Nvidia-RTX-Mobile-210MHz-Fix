@@ -1,0 +1,42 @@
+name: Build & Test Linux C11 Toolkit
+
+on:
+  push:
+    branches: [main, feat/linux-port]
+    paths:
+      - 'Makefile'
+      - 'dell-210mhz-toolkit/**'
+      - 'tests/**'
+      - '.github/workflows/linux-ci.yml'
+  pull_request:
+    paths:
+      - 'Makefile'
+      - 'dell-210mhz-toolkit/**'
+      - 'tests/**'
+      - '.github/workflows/linux-ci.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run Linux parity verification script
+        run: ./dell-210mhz-toolkit/build_linux.sh
+
+      - name: Sanitizer test suite (ASan + UBSan)
+        run: |
+          ASAN_OPTIONS=detect_leaks=0 \
+            make -B test BUILD=build/asan HARDEN= \
+            CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtx-30-210mhz-toolkit-linux-x86_64
+          path: |
+            build/dell-nv-210mhz-fix
+            build/ab-clean-curve
+            docs/linux.md
+            docs/linux-feature-parity.md
+            dell-210mhz-toolkit/LICENSE
