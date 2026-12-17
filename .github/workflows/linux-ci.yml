@@ -2,7 +2,7 @@ name: Build & Test Linux C11 Toolkit
 
 on:
   push:
-    branches: [main, feat/linux-port]
+    branches: [main]
     paths:
       - 'Makefile'
       - 'dell-210mhz-toolkit/**'

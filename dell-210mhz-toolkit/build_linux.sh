@@ -10,8 +10,8 @@ gcc --version | head -n 1
 make --version | head -n 1
 python3 --version
 
-if gcc -fhardened -x c -c /dev/null -o /dev/null 2>/dev/null; then
-    HARDEN_FLAGS="-fhardened"
+if gcc -O2 -Wall -Wextra -Werror -fhardened -Wno-hardened -x c -c /dev/null -o /dev/null 2>/dev/null; then
+    HARDEN_FLAGS="-fhardened -Wno-hardened"
 else
     HARDEN_FLAGS="-fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE"
 fi

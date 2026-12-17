@@ -6,7 +6,7 @@ BUILD := build
 CPPFLAGS += -I$(SRC)
 CFLAGS ?= -O2 -g
 WARN := -std=c11 -Wall -Wextra -Werror
-HARDEN ?= -fhardened
+HARDEN ?= -fhardened -Wno-hardened
 COMPILE = $(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(HARDEN)
 CORE := $(SRC)/hardware.h $(SRC)/vbios.h $(SRC)/sha256.h
 
