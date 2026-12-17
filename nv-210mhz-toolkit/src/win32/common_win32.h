@@ -12,8 +12,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../core/sha256.h"
 
-#include "sha256.h"
 /* ---------------- String & SMBIOS Helpers ---------------- */
 
 static inline int str_icontains(const char *haystack, const char *needle) {

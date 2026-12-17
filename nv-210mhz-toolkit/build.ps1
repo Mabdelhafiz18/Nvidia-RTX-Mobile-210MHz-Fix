@@ -11,15 +11,31 @@ Write-Host "Using Zig: $($zig.Source)"
 $cflags = @('-target', 'x86_64-windows-gnu', '-std=c11', '-O2', '-s', '-Wall', '-Wextra', '-Werror')
 
 $targets = @(
-    @{ Name = 'dell-nv-210mhz-fix.exe'; Src = 'dell_nv_210mhz_fix.c'; Libs = @('-lsetupapi', '-ladvapi32', '-lshell32') },
-    @{ Name = 'ab-clean-curve.exe';     Src = 'ab_clean_curve.c';     Libs = @('-ladvapi32', '-lshell32', '-lm') }
+    @{
+        Name = 'nv-210mhz-fix.exe'
+        Srcs = @(
+            'core\sha256.c',
+            'core\vbios_parse.c',
+            'core\ada_reloc.c',
+            'core\vbios_patch.c',
+            'win32\win_gpu.c',
+            'win32\win_safety.c',
+            'win32\main.c'
+        )
+        Libs = @('-lsetupapi', '-ladvapi32', '-lshell32')
+    },
+    @{
+        Name = 'ab-clean-curve.exe'
+        Srcs = @('core\sha256.c', 'ab_clean_curve.c')
+        Libs = @('-ladvapi32', '-lshell32', '-lm')
+    }
 )
 
 foreach ($t in $targets) {
-    $inFile  = Join-Path $srcDir $t.Src
+    $inFiles = @($t.Srcs | ForEach-Object { Join-Path $srcDir $_ })
     $outFile = Join-Path $binDir $t.Name
     Write-Host "Compiling $($t.Name)..."
-    & zig cc @cflags $inFile -o $outFile @($t.Libs)
+    & zig cc @cflags @inFiles -o $outFile @($t.Libs)
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed for $($t.Name)" }
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $outFile).Hash
     $len  = (Get-Item -LiteralPath $outFile).Length
@@ -33,9 +49,9 @@ $stockRom = Join-Path $kitRoot '..\evidence\runs\nvapi-running-vbios-20261109.bi
 $expectedV2Hash = 'E9D259D4A047649CDE378DAB26723959CCFF398660406159B31BCEABEB7B6D9F'
 $expectedV1Hash = '8BCEBB313011F95CF879751BF11685E58495CE02C2A7D3F946CD60B5C4754153'
 if (Test-Path -LiteralPath $stockRom) {
-    $tmpOut = Join-Path $env:TEMP 'test-dell-nv-210mhz-reloc.bin'
+    $tmpOut = Join-Path $env:TEMP 'test-nv-210mhz-reloc.bin'
     if (Test-Path -LiteralPath $tmpOut) { Remove-Item -LiteralPath $tmpOut -Force }
-    & (Join-Path $binDir 'dell-nv-210mhz-fix.exe') build-offline $stockRom $tmpOut
+    & (Join-Path $binDir 'nv-210mhz-fix.exe') build-offline $stockRom $tmpOut
     if ($LASTEXITCODE -ne 0) { throw 'build-offline (v2) failed' }
     $actualHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $tmpOut).Hash
     $actualLen  = (Get-Item -LiteralPath $tmpOut).Length
@@ -45,7 +61,7 @@ if (Test-Path -LiteralPath $stockRom) {
     }
     Write-Host "[PASS] Test 1a: build-offline (v2 Live NVVDD TGP) matches byte-for-byte (516,608 B, $actualHash)"
 
-    & (Join-Path $binDir 'dell-nv-210mhz-fix.exe') build-offline --static-6w $stockRom $tmpOut
+    & (Join-Path $binDir 'nv-210mhz-fix.exe') build-offline --static-6w $stockRom $tmpOut
     if ($LASTEXITCODE -ne 0) { throw 'build-offline (--static-6w) failed' }
     $v1Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $tmpOut).Hash
     $v1Len  = (Get-Item -LiteralPath $tmpOut).Length
@@ -59,9 +75,9 @@ if (Test-Path -LiteralPath $stockRom) {
 }
 
 # Test 2: Live read-only GPU diagnosis
-& (Join-Path $binDir 'dell-nv-210mhz-fix.exe') diagnose
+& (Join-Path $binDir 'nv-210mhz-fix.exe') diagnose
 if ($LASTEXITCODE -ne 0) { throw 'diagnose failed' }
-Write-Host "[PASS] Test 2: dell-nv-210mhz-fix diagnose completed (read-only)"
+Write-Host "[PASS] Test 2: nv-210mhz-fix diagnose completed (read-only)"
 
 # Test 3: Live read-only Afterburner inspect + offline temp build
 & (Join-Path $binDir 'ab-clean-curve.exe') inspect

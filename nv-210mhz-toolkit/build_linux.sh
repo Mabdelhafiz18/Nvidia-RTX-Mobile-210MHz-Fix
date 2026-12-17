@@ -29,13 +29,13 @@ echo "=== 3. Static Analysis (GCC -fanalyzer) ==="
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$tmp_dir"' EXIT
 gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -O2 \
-    -Idell-210mhz-toolkit/src \
-    dell-210mhz-toolkit/src/linux_main.c \
-    dell-210mhz-toolkit/src/linux_gpu.c \
+    -Inv-210mhz-toolkit/src/linux \
+    nv-210mhz-toolkit/src/linux/linux_main.c \
+    nv-210mhz-toolkit/src/linux/linux_gpu.c \
     -ldl -o "$tmp_dir/dell-nv-analyzer"
 gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -O2 \
-    -Idell-210mhz-toolkit/src \
-    dell-210mhz-toolkit/src/ab_linux.c \
+    -Inv-210mhz-toolkit/src/linux \
+    nv-210mhz-toolkit/src/linux/ab_linux.c \
     -lm -o "$tmp_dir/ab-analyzer"
 echo "PASS: GCC -fanalyzer clean for dell-nv-210mhz-fix and ab-clean-curve"
 

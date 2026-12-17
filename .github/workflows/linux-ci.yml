@@ -6,13 +6,13 @@ on:
     tags: ['v*']
     paths:
       - 'Makefile'
-      - 'dell-210mhz-toolkit/**'
+      - 'nv-210mhz-toolkit/**'
       - 'tests/**'
       - '.github/workflows/linux-ci.yml'
   pull_request:
     paths:
       - 'Makefile'
-      - 'dell-210mhz-toolkit/**'
+      - 'nv-210mhz-toolkit/**'
       - 'tests/**'
       - '.github/workflows/linux-ci.yml'
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build and run Linux parity verification script
-        run: ./dell-210mhz-toolkit/build_linux.sh
+        run: ./nv-210mhz-toolkit/build_linux.sh
 
       - name: Sanitizer test suite (ASan + UBSan)
         run: |
@@ -57,7 +57,7 @@ jobs:
         run: |
           mkdir -p dist/rtx-mobile-210mhz-fix-linux-x86_64
           cp build/dell-nv-210mhz-fix build/ab-clean-curve dist/rtx-mobile-210mhz-fix-linux-x86_64/
-          cp docs/linux.md docs/linux-feature-parity.md dell-210mhz-toolkit/LICENSE dist/rtx-mobile-210mhz-fix-linux-x86_64/
+          cp docs/linux.md docs/linux-feature-parity.md nv-210mhz-toolkit/LICENSE dist/rtx-mobile-210mhz-fix-linux-x86_64/
           tar -C dist -czf dist/rtx-mobile-210mhz-fix-linux-x86_64.tar.gz rtx-mobile-210mhz-fix-linux-x86_64
           (cd dist && sha256sum rtx-mobile-210mhz-fix-linux-x86_64.tar.gz > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt

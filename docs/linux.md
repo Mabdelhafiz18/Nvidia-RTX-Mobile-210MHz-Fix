@@ -47,7 +47,7 @@ Then from the repository root:
 make
 make test
 # Or run the full verification script (mirrors Windows build.ps1 + gcc -fanalyzer):
-./dell-210mhz-toolkit/build_linux.sh
+./nv-210mhz-toolkit/build_linux.sh
 # Optional system-wide install / removal (/usr/local/bin):
 sudo make install
 sudo make uninstall

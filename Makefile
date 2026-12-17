@@ -1,7 +1,8 @@
 .DEFAULT_GOAL := all
-# Native Fedora build. Windows builds stay in dell-210mhz-toolkit/build.ps1.
+# Native Linux build. Windows builds stay in nv-210mhz-toolkit/build.ps1.
 CC = gcc
-SRC := dell-210mhz-toolkit/src
+SRC := nv-210mhz-toolkit/src/linux
+CORE_DIR := nv-210mhz-toolkit/src/core
 BUILD := build
 CPPFLAGS += -I$(SRC)
 CFLAGS ?= -O2 -g
@@ -44,7 +45,14 @@ install: all
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/dell-nv-210mhz-fix $(DESTDIR)$(BINDIR)/ab-clean-curve
 
-test: all test-portable test-cli test-gpu test-profiles test-offline-parity
+test: all test-core test-portable test-cli test-gpu test-profiles test-offline-parity
+
+.PHONY: test-core
+test-core: $(BUILD)/test_core
+	./$< evidence/runs/nvapi-running-vbios-20261109.bin
+
+$(BUILD)/test_core: nv-210mhz-toolkit/tests/test_core.c $(CORE_DIR)/sha256.c $(CORE_DIR)/vbios_parse.c $(CORE_DIR)/ada_reloc.c $(CORE_DIR)/vbios_patch.c | $(BUILD)
+	$(CC) -I$(CORE_DIR) $(CFLAGS) $(WARN) $(HARDEN) $^ $(LDFLAGS) -o $@
 
 test-offline-parity: $(BUILD)/dell-nv-210mhz-fix
 	./$< --help >/dev/null

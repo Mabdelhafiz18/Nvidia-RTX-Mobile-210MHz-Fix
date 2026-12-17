@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-src=dell-210mhz-toolkit/src
+src=nv-210mhz-toolkit/src/linux
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 flags="${CFLAGS:--O2 -Wall -Wextra -Werror} -std=c11 -UNDEBUG"
