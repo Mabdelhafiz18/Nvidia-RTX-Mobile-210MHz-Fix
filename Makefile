@@ -28,13 +28,21 @@ test-cli: $(BUILD)/mock_cli
 $(BUILD)/mock_cli: $(SRC)/linux_main.c tests/mock_context.c $(CORE) $(SRC)/linux_gpu.h $(SRC)/cli.h | $(BUILD)
 	$(COMPILE) -DDELL_NV_TEST_MODE $(filter %.c,$^) $(LDFLAGS) -o $@
 
-.PHONY: all test test-gpu
+.PHONY: all test test-gpu test-offline-parity test-live
 all: $(BUILD)/dell-nv-210mhz-fix $(BUILD)/ab-clean-curve
 
 $(BUILD)/dell-nv-210mhz-fix: $(SRC)/linux_main.c $(SRC)/linux_gpu.c $(CORE) $(SRC)/linux_gpu.h $(SRC)/cli.h | $(BUILD)
 	$(COMPILE) $(filter %.c,$^) $(LDFLAGS) -ldl -o $@
 
-test: all test-portable test-cli test-gpu test-profiles
+test: all test-portable test-cli test-gpu test-profiles test-offline-parity
+
+test-offline-parity: $(BUILD)/dell-nv-210mhz-fix
+	./$< --help >/dev/null
+	python3 tests/test_offline_parity.py $<
+
+test-live: $(BUILD)/dell-nv-210mhz-fix
+	./$< diagnose
+	./$< check-reapply
 
 test-gpu:
 	CC="$(CC)" CFLAGS="$(CFLAGS) $(WARN)" bash tests/test_gpu.sh

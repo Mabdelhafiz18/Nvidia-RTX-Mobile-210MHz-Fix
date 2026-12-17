@@ -361,5 +361,34 @@ or propagation. Do not synthesize notifications.
   under separately agreed ordinary use before calling the GPU recovered.
   No workload has been tested on this host in Phase 2.
 
-**Decision** — No intervention has established safe recovery or rollback.
-The port remains partial and all GPU modification paths remain blocked.
+**Phase 2 Stock-Driver Decision** — No stock Linux driver path clears the
+cross-OS `752,673 mW` reading; stock `nvidia-open` (`620.73.04` / `621.73.04`)
+never populates `vbiosOverrideArgs`.
+
+### Phase 3 Resolution — Verified In-Memory Recovery (`vix-loader`)
+
+Following owner approval, the project enabled opt-in offline payload generation
+(`build-offline`) and reversible in-memory `apply` / `rollback` / `check-reapply`
+integration via [`nvidia-linux-vbios-vix-loader`](https://github.com/Panchovix/nvidia-linux-vbios-vix-loader)
+with a separate GRUB BLS fallback entry (keeping Secure Boot Enabled, SELinux
+Enforcing, and Fedora's original boot entry intact; never flashing GPU SPI):
+
+- **Payload parity:** `dell-nv-210mhz-fix build-offline` generated a 484,864-byte
+  `v2.1 Full Live Telemetry` image from the host's stock VBIOS backup matching
+  the Windows-working patched image byte-for-byte and passing `vix-loader`'s
+  GSP legacy-image check (`family=ampere`, `legacy_off=0x0`).
+- **Post-reboot idle recovery:** `10.60–10.94 W` (was frozen `752.67 W`),
+  `SW Power Cap: Not Active` (`0x1`), `AC / AC` source agreement, `80 W`
+  enforced (`balanced`) / `115 W` enforced (`performance`).
+- **4-engine load verification (`balanced` 95 W → `performance` 130 W):**
+  - **3D Shaders (1080p GLES 3.2 Raymarching, 8 s):** `1,586.1 FPS` (`1,665 MHz`,
+    `96.0 W`, `47.3 °C`) → **`1,760.6 FPS`** (**`1,837 MHz`**, **`131.7 W`**, `49.7 °C`).
+  - **VRAM Bandwidth & Integrity (1.5 GiB GDDR6 STREAM, 5 s):** `321.5 → 321.7 GB/s`
+    (`95.7%` of `336 GB/s` theoretical peak, `7,001 MHz`, **`0 / 8,192` errors**).
+  - **NVENC 4K60:** HEVC `79.6 → 82.5 FPS`, H.264 `86.9 → 89.0 FPS` (`1,987 MHz`, `45 °C`).
+  - **Sustained 25 s FP32 Compute:** `9.77 TFLOPS` (`1,545 MHz`, `94 W`, `53.0 °C`) →
+    **`11.07 TFLOPS`** (**`1,747 MHz`**, peak `1,807 MHz`, **`128.9–130.1 W`**, peak
+    **`56.2 °C`**), clean return to `P8 / 210 MHz / 11.6 W` in 4 s, **0 `NVRM: Xid` errors**.
+- **Update automation:** `libdnf5-plugin-actions` + `nvbios system enable`
+  verified (`nvidia-vbios-reconcile.service` exited `0/SUCCESS`, `"state": "ready"`).
+  See [docs/linux.md](linux.md) for usage and Fedora MOK / `mokutil` notes.
