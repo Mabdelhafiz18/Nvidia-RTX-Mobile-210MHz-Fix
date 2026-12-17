@@ -11,3 +11,7 @@ dell-210mhz-toolkit/bin/backups/
 evidence/runs/*.etl
 **/__pycache__/
 /build/
+
+# Local internal agent/planning notes (never commit)
+.agents/
+docs/superpowers/
