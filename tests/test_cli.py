@@ -156,21 +156,21 @@ with tempfile.TemporaryDirectory() as tmp:
         code=1, mode="dell-2520", nvbios=fake_nvbios
     )
 
-    # Safety gates: non-root, AC offline, Non-Dell gate, Turing gate, PCI VID:DID mismatch
+    # Safety gates: non-root, AC offline, PCI VID:DID mismatch; universal gate accepts non-Dell & legacy flags
     assert "Root privileges" in run(
         "apply", "--vbios", stock, "--driver-source", drv_src,
         code=1, mode="dell-2520", nvbios=fake_nvbios
     )
     assert "AC power" in run(
-        "apply", "--vbios", stock, "--driver-source", drv_src, "--allow-non-dell", "--dry-run",
+        "apply", "--vbios", stock, "--driver-source", drv_src, "--dry-run",
         code=1, mode="ac-offline", nvbios=fake_nvbios
     )
-    assert "--allow-non-dell" in run(
+    assert "[DRY-RUN] 1. prepare:" in run(
         "apply", "--vbios", stock, "--driver-source", drv_src, "--dry-run",
-        code=1, mode="nondell-2520", nvbios=fake_nvbios
+        code=0, mode="nondell-2520", nvbios=fake_nvbios
     )
-    assert "--allow-turing" in run(
-        "apply", "--vbios", stock, "--driver-source", drv_src, "--dry-run",
+    assert "does not match live GPU" in run(
+        "apply", "--vbios", stock, "--driver-source", drv_src, "--allow-turing", "--allow-experimental-ada", "--dry-run",
         code=1, mode="turing", nvbios=fake_nvbios
     )
     # PCI DID mismatch: mock GPU is 10de:2560 while stock fixture is 10de:2520
@@ -247,7 +247,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # Interactive menu: 1 (diagnose), 2 (dry-run apply wizard), 3 (dry-run rollback), 4/5 (unsupported), Q
     menu_keys = (
         f"1\n"
-        f"2\ny\n{stock}\n{drv_src}\n\nn\n"
+        f"2\n{stock}\n{drv_src}\n\nn\n"
         f"3\ny\nn\n"
         f"4\n5\n"
         f"Q\n"

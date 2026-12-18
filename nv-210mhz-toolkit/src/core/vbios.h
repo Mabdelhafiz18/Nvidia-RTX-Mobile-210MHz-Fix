@@ -113,5 +113,11 @@ int dry_run_patch_vbios(
     int nvvdd_pct,
     vbios_dry_run_t *out
 );
+int verify_gsp_override_payload(
+    const uint8_t *data, size_t size,
+    uint16_t expected_vid, uint16_t expected_did,
+    size_t *out_legacy_offset,
+    char *err, size_t err_sz
+);
 
 #endif /* NV_CORE_VBIOS_H */

@@ -55,6 +55,7 @@ static int dispatch_command(int argc, arg_t **argv) {
         for (int i = 2; i < argc; ++i) {
             if (arg_compare(argv[i], ARG("--allow-non-dell")) == 0) opts.allow_non_dell = 1;
             else if (arg_compare(argv[i], ARG("--allow-turing")) == 0) opts.allow_turing = 1;
+            else if (arg_compare(argv[i], ARG("--allow-experimental-ada")) == 0) { /* universal gate in v3.0 */ }
             else if (arg_compare(argv[i], ARG("--static-6w")) == 0) opts.force_static_6w = 1;
             else if (arg_compare(argv[i], ARG("--enable-hooks")) == 0) opts.enable_hooks = 1;
             else if (arg_compare(argv[i], ARG("--dry-run")) == 0) opts.dry_run = 1;
@@ -111,17 +112,17 @@ static int dispatch_command(int argc, arg_t **argv) {
 }
 
 static char menu_choice(void) {
-    printf("\n=== NVIDIA RTX Mobile 210 MHz Fix v2.2 (%s) ===\n",
+    printf("\n=== NVIDIA Mobile 210 MHz Fix v3.0 (%s) ===\n",
            is_running_as_admin() ? "Administrator" : "Standard User");
     printf("1. Diagnose GPU & VBIOS Topology (Read-Only)\n");
 #ifdef _WIN32
-    printf("2. Apply 210 MHz Fix (v2.2 Full Live Telemetry + Auto-Fallback, 60s Rollback)\n");
+    printf("2. Apply 210 MHz Fix (v3.0 Full Live Telemetry + Auto-Fallback, 60s Rollback)\n");
     printf("3. Disable Fix & Restore Stock VBIOS\n");
     printf("4. Enable 87 C Thermal Watchdog\n");
     printf("5. Disable Thermal Watchdog\n");
     printf("6. Apply v1 Static 6W Fallback (if NVVDD sensor faulty)\n");
 #else
-    printf("2. Apply 210 MHz Fix (v2.2 Live Telemetry via nvbios in-memory loader)\n");
+    printf("2. Apply 210 MHz Fix (v3.0 Live Telemetry via nvbios in-memory loader)\n");
     printf("3. Disable Fix & Restore Stock Boot Entry (nvbios rollback)\n");
     printf("4. Enable 87 C Thermal Watchdog (Windows-only)\n");
     printf("5. Disable Thermal Watchdog (Windows-only)\n");

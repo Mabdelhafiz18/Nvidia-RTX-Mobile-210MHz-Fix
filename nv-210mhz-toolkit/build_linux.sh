@@ -22,22 +22,27 @@ make -B test HARDEN="$HARDEN_FLAGS"
 
 echo
 echo "=== 2. Binary Checksums ==="
-sha256sum build/dell-nv-210mhz-fix build/ab-clean-curve
+sha256sum build/nv-210mhz-fix build/ab-clean-curve
 
 echo
 echo "=== 3. Static Analysis (GCC -fanalyzer) ==="
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$tmp_dir"' EXIT
 gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -O2 \
-    -Inv-210mhz-toolkit/src/linux \
+    -Inv-210mhz-toolkit/src/linux -Inv-210mhz-toolkit/src/core \
+    nv-210mhz-toolkit/src/core/sha256.c \
+    nv-210mhz-toolkit/src/core/vbios_parse.c \
+    nv-210mhz-toolkit/src/core/ada_reloc.c \
+    nv-210mhz-toolkit/src/core/vbios_patch.c \
     nv-210mhz-toolkit/src/linux/linux_main.c \
     nv-210mhz-toolkit/src/linux/linux_gpu.c \
-    -ldl -o "$tmp_dir/dell-nv-analyzer"
+    -ldl -o "$tmp_dir/nv-210mhz-analyzer"
 gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -O2 \
-    -Inv-210mhz-toolkit/src/linux \
+    -Inv-210mhz-toolkit/src/linux -Inv-210mhz-toolkit/src/core \
+    nv-210mhz-toolkit/src/core/sha256.c \
     nv-210mhz-toolkit/src/linux/ab_linux.c \
     -lm -o "$tmp_dir/ab-analyzer"
-echo "PASS: GCC -fanalyzer clean for dell-nv-210mhz-fix and ab-clean-curve"
+echo "PASS: GCC -fanalyzer clean for nv-210mhz-fix and ab-clean-curve"
 
 echo
 echo "=== ALL LINUX VERIFICATION CHECKS PASSED ==="

@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #define TARGET_VENDOR_NVIDIA 0x10DEu
+#define SUBSYS_VENDOR_DELL   0x1028u
 #define AMPERE_DEV_MIN       0x2410u
 #define AMPERE_DEV_MAX       0x25FFu
 #define MAX_REG_VBIOS_SIZE   0x80000u  /* 512 KiB hard driver/GSP registry buffer cap (Turing/Ampere/Ada) */

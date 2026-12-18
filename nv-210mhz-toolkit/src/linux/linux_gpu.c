@@ -3,7 +3,7 @@
 #define _GNU_SOURCE
 #endif
 #include "linux_gpu.h"
-#include "hardware.h"
+#include "gpu_ids.h"
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -322,7 +322,8 @@ int gather_live_context(live_gpu_ctx_t *c) {
                           c->subsys_vid == SUBSYS_VENDOR_DELL;
     c->is_ampere_mobile = is_ampere_mobile_did(c->pci_did);
     c->is_turing_mobile = is_turing_mobile_did(c->pci_did);
-    c->is_supported_mobile = c->is_ampere_mobile || c->is_turing_mobile;
+    c->is_ada_mobile = is_ada_mobile_did(c->pci_did);
+    c->is_supported_mobile = c->is_ampere_mobile || c->is_turing_mobile || c->is_ada_mobile;
 
     char base[96], link[128], target[256];
     snprintf(base, sizeof(base), PCI "/%s", c->bdf);

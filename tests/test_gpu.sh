@@ -1,10 +1,11 @@
 #!/bin/sh
 set -eu
 src=nv-210mhz-toolkit/src/linux
+core=nv-210mhz-toolkit/src/core
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 flags="${CFLAGS:--O2 -Wall -Wextra -Werror} -std=c11 -UNDEBUG"
-${CC:-cc} $flags -DGPU_TEST -I"$src" tests/test_gpu.c "$src/linux_gpu.c" -ldl ${LDFLAGS:-} -o "$tmp/check"
+${CC:-cc} $flags -DGPU_TEST -I"$src" -I"$core" tests/test_gpu.c "$src/linux_gpu.c" -ldl ${LDFLAGS:-} -o "$tmp/check"
 ${CC:-cc} $flags -fPIC -shared tests/mock_nvml.c ${LDFLAGS:-} -o "$tmp/complete.so"
 ${CC:-cc} $flags -fPIC -shared -DINCOMPLETE tests/mock_nvml.c ${LDFLAGS:-} -o "$tmp/incomplete.so"
 cd "$tmp"
